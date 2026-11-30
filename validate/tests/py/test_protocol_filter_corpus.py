@@ -226,9 +226,9 @@ RUNTIME_TEST = r'''#include <stdio.h>
 #include <pb_validate.h>
 static int failed;
 #define EXPECT(cond, what) do { if (!(cond)) { printf("FAIL %s\n", what); failed++; } } while (0)
-static int check_a(const pb_byte_t *v, size_t n, int d) { (void)v; (void)n; (void)d; return 1; }
-static int check_b(const pb_byte_t *v, size_t n, int d) { (void)v; (void)n; (void)d; return 2; }
-static int check_c(const pb_byte_t *v, size_t n, int d) { (void)v; (void)n; (void)d; return 3; }
+static int check_a(void *c, const pb_byte_t *v, size_t n, int d) { (void)c; (void)v; (void)n; (void)d; return 1; }
+static int check_b(void *c, const pb_byte_t *v, size_t n, int d) { (void)c; (void)v; (void)n; (void)d; return 2; }
+static int check_c(void *c, const pb_byte_t *v, size_t n, int d) { (void)c; (void)v; (void)n; (void)d; return 3; }
 static const pb_filter_route_t routes[] = {
     /* "Aa" and "BB" share their hash: both must still be found. */
     { 2112u, "Aa", check_a },
@@ -239,7 +239,7 @@ static pb_filter_route_t table[3];
 static int route(const char *url, size_t size)
 {
     const pb_filter_route_t *r = pb_filter_find_route(table, 3, url, size);
-    return r ? r->check(NULL, 0, 0) : 0;
+    return r ? r->check(NULL, NULL, 0, 0) : 0;
 }
 int main(void)
 {
@@ -387,7 +387,7 @@ class ProtocolFilterCorpusTests(unittest.TestCase):
         out = self.generate('kinds')
         with open(os.path.join(out, 'gen', 'kinds', 'kinds.pb.c')) as handle:
             text = handle.read()
-        body = text[text.index('kinds_check_any_field(const'):]
+        body = text[text.index('kinds_check_any_field(void *ctx, const'):]
         for name in ('Scalars', 'Texts', 'Req', 'Sub', 'WithEnum', 'WithDefault', 'Inner', 'Holder'):
             self.assertIn('pb_decode(&stream, kinds_%s_fields, ' % name, body)
         self.assertIn('pb_filter_read_any(packet, packet_size, &any)', body)

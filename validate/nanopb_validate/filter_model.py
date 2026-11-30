@@ -245,8 +245,9 @@ class Route(object):
 
 
 def drop_line(indent, public_name, reason):
-    """The drop log: every build, through PB_VALIDATE_FILTER_DROP (pb_validate.h)."""
-    return '%sPB_VALIDATE_FILTER_DROP("%s", "%s");\n' % (indent, public_name, reason.replace('"', "'"))
+    """The drop log: every build, through PB_VALIDATE_FILTER_DROP_CTX (pb_validate.h),
+    with the application's ctx (every generated filter function has one)."""
+    return '%sPB_VALIDATE_FILTER_DROP_CTX(ctx, "%s", "%s");\n' % (indent, public_name, reason.replace('"', "'"))
 
 
 class FilterSpec(object):
@@ -289,7 +290,7 @@ class FilterSpec(object):
 
     @property
     def core_signature(self):
-        return ('static int %s_filter_core(const uint8_t *packet, size_t packet_size)'
+        return ('static int %s_filter_core(void *ctx, const uint8_t *packet, size_t packet_size)'
                 % self.symbol_prefix)
 
     #: Messages whose validators must exist because the filter calls them.

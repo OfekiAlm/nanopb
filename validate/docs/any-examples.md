@@ -135,7 +135,8 @@ For each level the filter:
    then the message's validator (all its rules);
 3. walks the decoded struct for further `Any` fields and repeats from 1 for each.
 
-Anything else is dropped and logged through `PB_VALIDATE_FILTER_DROP`: an unknown
+Anything else is dropped and logged through `PB_VALIDATE_FILTER_DROP_CTX`, with the `ctx`
+given to `fleet_udp`: an unknown
 `type_url`, a message that does not decode, a rule that fails, more than
 `PB_VALIDATE_FILTER_MAX_ANY_DEPTH` (default 4) Anys nested.
 
@@ -148,19 +149,20 @@ decoder of its own. Decoding is nanopb's `pb_decode`, the outer `Any` and the lo
 One check function per message. A message without `Any` fields decodes and validates:
 
 ```c
-static int fleet_check_cmd_SetMode(const pb_byte_t *value, size_t value_size, int depth)
+static int fleet_check_cmd_SetMode(void *ctx, const pb_byte_t *value, size_t value_size, int depth)
 {
     fleet_cmd_SetMode msg;   /* static with PB_VALIDATE_FILTER_STATIC_BUFFERS */
     pb_istream_t stream = pb_istream_from_buffer(value, value_size);
 
     if (!pb_decode(&stream, fleet_cmd_SetMode_fields, &msg)) {
-        PB_VALIDATE_FILTER_DROP("fleet", "cannot decode fleet.cmd.SetMode");
+        PB_VALIDATE_FILTER_DROP_CTX(ctx, "fleet", "cannot decode fleet.cmd.SetMode");
         return -1;
     }
     if (!fleet_validate_cmd_SetMode(&msg, NULL)) {
-        PB_VALIDATE_FILTER_DROP("fleet", "fleet.cmd.SetMode validation failed");
+        PB_VALIDATE_FILTER_DROP_CTX(ctx, "fleet", "fleet.cmd.SetMode validation failed");
         return -1;
     }
+    (void)ctx;
     (void)depth;
     return 0;
 }
@@ -169,7 +171,7 @@ static int fleet_check_cmd_SetMode(const pb_byte_t *value, size_t value_size, in
 A message that holds `Any` fields then checks the message inside each of them:
 
 ```c
-static int fleet_check_envelope_Batch(const pb_byte_t *value, size_t value_size, int depth)
+static int fleet_check_envelope_Batch(void *ctx, const pb_byte_t *value, size_t value_size, int depth)
 {
     fleet_envelope_Batch level;   /* one static struct per level with STATIC_BUFFERS */
     fleet_envelope_Batch *msg = &level;
@@ -181,7 +183,7 @@ static int fleet_check_envelope_Batch(const pb_byte_t *value, size_t value_size,
     {
         pb_size_t i0;
         for (i0 = 0; i0 < msg->items_count; i0++) {
-            if (fleet_check_any_field(&msg->items[i0], depth + 1) != 0) return -1;
+            if (fleet_check_any_field(ctx, &msg->items[i0], depth + 1) != 0) return -1;
         }
     }
     return 0;
@@ -206,7 +208,7 @@ static const pb_filter_route_t fleet_routes[] = {
 and the rest is the dispatch and the two entry points:
 
 ```c
-static int fleet_check_any(const char *type_url, size_t type_url_size,
+static int fleet_check_any(void *ctx, const char *type_url, size_t type_url_size,
                            const pb_byte_t *value, size_t value_size, int depth)
 {
     const pb_filter_route_t *route;
@@ -215,16 +217,15 @@ static int fleet_check_any(const char *type_url, size_t type_url_size,
     route = pb_filter_find_route(fleet_routes, sizeof(fleet_routes) / sizeof(fleet_routes[0]),
                                  type_url, type_url_size);
     if (route == NULL) { ... return -1; }
-    return route->check(value, value_size, depth);
+    return route->check(ctx, value, value_size, depth);
 }
 
 int fleet_udp(void *ctx, const uint8_t *packet, size_t packet_size)
 {
     pb_filter_any_t any;
 
-    (void)ctx;
     if (!pb_filter_read_any(packet, packet_size, &any)) { ... return -1; }
-    return fleet_check_any(any.type_url, any.type_url_size, any.value, any.value_size, 0);
+    return fleet_check_any(ctx, any.type_url, any.type_url_size, any.value, any.value_size, 0);
 }
 ```
 

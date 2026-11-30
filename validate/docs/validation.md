@@ -370,7 +370,7 @@ build-time decision, not a generation-time one.
 | Violations per call | Stops at the first one, per `PB_VALIDATE_EARLY_EXIT` (ignored when set to 0, but the default is to stop) | Always collects every violation on the message, regardless of `PB_VALIDATE_EARLY_EXIT` |
 | `field_path` | Materialized only when a violation is about to be recorded; no string work on the passing path | Same |
 | `message` | Static string literal (zero-copy `const char *`) | Owned buffer; numeric and string-length rules interpolate the actual/expected value, e.g. `"Value constraint failed (got 200, expected 150)"` |
-| Packet filters (`<name>_filter_udp`/`_tcp`) | Reject with `-1` and report the drop: `PB_VALIDATE_FILTER_DROP(filter, reason)` | Same, and also log every violated rule through `PB_VALIDATE_FILTER_LOG` |
+| Packet filters (`<name>_filter_udp`/`_tcp`) | Reject with `-1` and report the drop: `PB_VALIDATE_FILTER_DROP_CTX(ctx, filter, reason)` | Same, and also log every violated rule through `PB_VALIDATE_FILTER_LOG` |
 
 Turning `PB_VALIDATE_DEBUG` on grows `sizeof(pb_violations_t)`, since each
 violation gets its own owned `field_path`/`message` buffers instead of a
@@ -417,9 +417,24 @@ if (NAME_udp(NULL, packet, packet_size) != 0) {
 ```
 
 Every dropped packet, in every build, goes through
-`PB_VALIDATE_FILTER_DROP(filter_name, reason)` just before the filter returns
-`-1`; both arguments are string literals, and accepted packets never reach it.
-By default it passes one string, `"<filter>: drop: <reason>\n"` (joined at
+`PB_VALIDATE_FILTER_DROP_CTX(ctx, filter_name, reason)` just before the filter returns
+`-1`; `ctx` is what you passed to `NAME_udp` / `NAME_tcp`, the other two are string
+literals, and accepted packets never reach it.
+
+**Logging with your ctx.** If your logger takes the context, define only this:
+
+```c
+void filter_error(void *ctx, const char *msg);                     /* yours */
+#define PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) filter_error((ctx), (msg))
+```
+
+Every drop then calls `filter_error(ctx, "<filter>: drop: <reason>\n")` with the `ctx`
+of that call, from every function of the filter (also inside nested `Any`s). It must
+be defined where the generated `<protocol>.pb.c` is compiled: put it in a header and
+generate with `--first-include that_header.h`, or pass it with `-D` / `-include`.
+
+**Without ctx.** If `PB_VALIDATE_FILTER_LOG_CTX` is not defined, the drop goes to
+`PB_VALIDATE_FILTER_DROP(filter_name, reason)` and `ctx` is not used. That passes one string, `"<filter>: drop: <reason>\n"` (joined at
 compile time), to `PB_VALIDATE_FILTER_LOG`, which is a no-op until you define it.
 Both a printf-style and a one-argument logger work:
 
@@ -428,9 +443,12 @@ Both a printf-style and a one-argument logger work:
 #define PB_VALIDATE_FILTER_LOG(line) my_log(line)         /* or one string */
 ```
 
-Define `PB_VALIDATE_FILTER_DROP` yourself to count drops or use another format.
+Define `PB_VALIDATE_FILTER_DROP` yourself to count drops or use another format, or
+`PB_VALIDATE_FILTER_DROP_CTX(ctx, filter_name, reason)` to do the same with `ctx`.
 With `PB_VALIDATE_DEBUG`, the filter also logs each violated rule after the drop
-line through `PB_VALIDATE_FILTER_RULE(reason, field_path, rule_id, message)`; its
+line through `PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, field_path, rule_id, message)`,
+which by default drops `ctx` and calls `PB_VALIDATE_FILTER_RULE(reason, field_path,
+rule_id, message)`; its
 default formats printf-style through `PB_VALIDATE_FILTER_LOG`, so with a
 one-argument logger define it as well, e.g.
 `#define PB_VALIDATE_FILTER_RULE(reason, path, id, msg) my_log(path)`.

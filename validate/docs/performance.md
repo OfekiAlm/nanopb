@@ -184,6 +184,9 @@ Validation (`pb_validate.h`):
 | `PB_VALIDATE_FILTER_LOG(fmt, ...)` | no-op | Filter logging hook (printf-style or one string). Receives one line per dropped packet in every build, plus every violated rule with `PB_VALIDATE_DEBUG`. |
 | `PB_VALIDATE_FILTER_RULE(reason, path, id, message)` | printf-style via `PB_VALIDATE_FILTER_LOG` | `PB_VALIDATE_DEBUG` only: one call per violated rule after the drop line. |
 | `PB_VALIDATE_FILTER_DROP(filter, reason)` | one string via `PB_VALIDATE_FILTER_LOG` | Called once per dropped packet, on the reject path only; accepted packets never pay for it. |
+| `PB_VALIDATE_FILTER_LOG_CTX(ctx, msg)` | not defined | Define it to log with the `ctx` passed to `_udp`/`_tcp`: every drop then calls it with one string instead of `PB_VALIDATE_FILTER_DROP`. |
+| `PB_VALIDATE_FILTER_DROP_CTX(ctx, filter, reason)` | `PB_VALIDATE_FILTER_LOG_CTX` if defined, else `PB_VALIDATE_FILTER_DROP` | What the generated filters call for every drop. |
+| `PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, path, id, message)` | `PB_VALIDATE_FILTER_RULE` | `PB_VALIDATE_DEBUG` only: the per-rule call the filters make, with `ctx`. |
 | `PB_VALIDATE_FILTER_MAX_ANY_DEPTH` | 4 | Protocol filters (`--protocol-filter`): levels of `Any` resolved inside each other. Each level keeps one decoded message on the stack; with `PB_VALIDATE_FILTER_STATIC_BUFFERS` a message gets a static struct (one per level if it holds `Any` fields). Defined in `pb_validate.h`: same value for every file. |
 
 nanopb (`pb.h`, see [reference](reference.md#compilation-options)):

@@ -10,7 +10,7 @@
 /* Version of this runtime. Generated code checks it and stops with an #error
  * when it is older than the generator that wrote it (copy pb_validate.h and
  * pb_validate.c from the same validate/runtime/ as the generator). */
-#define PB_VALIDATE_RUNTIME_VERSION 3
+#define PB_VALIDATE_RUNTIME_VERSION 4
 
 #include "pb.h"
 #include <stdbool.h>
@@ -1038,6 +1038,33 @@ extern "C"
         PB_VALIDATE_FILTER_LOG(reason ": %s %s: %s\n", (field_path), (rule_id), (message))
     #endif
 
+    /* The hooks the generated filters call: the same as above, plus the `ctx`
+     * the application passed to <name>_udp / <name>_tcp (may be NULL).
+     *
+     * To log with your own (ctx, message) function, define only this one:
+     *     #define PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) filter_error((ctx), (msg))
+     * Every drop then calls it with ONE string, "<filter>: drop: <reason>\n".
+     * Without it, drops go to PB_VALIDATE_FILTER_DROP / PB_VALIDATE_FILTER_LOG
+     * above and ctx is not used. Define PB_VALIDATE_FILTER_DROP_CTX(ctx, filter,
+     * reason) to take over completely (both are string literals).
+     */
+    #ifndef PB_VALIDATE_FILTER_DROP_CTX
+    #ifdef PB_VALIDATE_FILTER_LOG_CTX
+    #define PB_VALIDATE_FILTER_DROP_CTX(ctx, filter_name, reason) \
+        PB_VALIDATE_FILTER_LOG_CTX((ctx), filter_name ": drop: " reason "\n")
+    #else
+    #define PB_VALIDATE_FILTER_DROP_CTX(ctx, filter_name, reason) \
+        PB_VALIDATE_FILTER_DROP(filter_name, reason)
+    #endif
+    #endif
+
+    /* Debug builds (PB_VALIDATE_DEBUG) only: PB_VALIDATE_FILTER_RULE with ctx.
+     * The default drops ctx and calls PB_VALIDATE_FILTER_RULE. */
+    #ifndef PB_VALIDATE_FILTER_RULE_CTX
+    #define PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, field_path, rule_id, message) \
+        PB_VALIDATE_FILTER_RULE(reason, field_path, rule_id, message)
+    #endif
+
     /* Rule types for internal use */
     typedef enum
     {
@@ -1225,8 +1252,9 @@ typedef struct
 } pb_filter_any_t;
 
 /* Decodes and validates `value` as one message; 0 allows it, -1 drops it.
- * `depth` is the number of Anys around it (0 for the packet itself). */
-typedef int (*pb_filter_check_t)(const pb_byte_t *value, size_t value_size, int depth);
+ * `ctx` is the application's context from <name>_udp / <name>_tcp (for the
+ * drop log); `depth` is the number of Anys around it (0 for the packet itself). */
+typedef int (*pb_filter_check_t)(void *ctx, const pb_byte_t *value, size_t value_size, int depth);
 
 /* One message a type_url can name. */
 typedef struct

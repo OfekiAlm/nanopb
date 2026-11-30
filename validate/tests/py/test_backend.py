@@ -1025,7 +1025,8 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(status, 0, err)
         plain_dir = os.path.join(plain_out, 'plain')
         with open(os.path.join(plain_dir, 'plain.pb.c')) as handle:
-            self.assertIn('PB_VALIDATE_FILTER_RULE(', handle.read())
+            # The filter calls the _CTX hook; its default calls PB_VALIDATE_FILTER_RULE below.
+            self.assertIn('PB_VALIDATE_FILTER_RULE_CTX(ctx, ', handle.read())
         with open(logger, 'a') as handle:
             handle.write('#define PB_VALIDATE_FILTER_RULE(reason, path, rule, message) my_log(path)\n')
         self.compile_each(cc, ['-std=c99', '-Wall', '-Werror', '-DPB_VALIDATE_DEBUG', '-include', logger,
@@ -1089,6 +1090,64 @@ class BackendTests(unittest.TestCase):
         self.assertIn('net_envelope: drop: packet is not a google.protobuf.Any', run.stdout)
         self.assertEqual(run.stdout.count(': drop: '), 2, run.stdout)
         self.assertIn('udp=-1 tcp=-1', run.stdout)
+
+    def test_drop_logger_with_ctx(self):
+        """PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) gets the ctx given to <name>_udp/_tcp, from every
+        drop: the protocol filter (Any, nested checks) and a root-message filter, release and
+        PB_VALIDATE_DEBUG builds, with no warning when the hooks are left empty."""
+
+        cc = find_cc()
+        if not cc:
+            self.skipTest('no C compiler')
+        logger = os.path.join(self.tmp, 'ctx_logger.h')
+        with open(logger, 'w') as handle:
+            handle.write('void filter_error(void *ctx, const char *msg);\n'
+                         '#define PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) filter_error((ctx), (msg))\n')
+        root = os.path.join(self.tmp, 'plain_protos')
+        self.write_tree(root, {'plain/plain.proto': 'syntax = "proto3";\npackage plain;\nimport "validate.proto";\n'
+                               'message Reading { uint32 level = 1 [(validate.rules).uint32 = {lte: 10}]; }\n'})
+        cases = [
+            # (protos, unit, entry point, bad packet as C bytes, expected drop line)
+            (FIXTURES, 'envelope', 'envelope', '0xff, 0xff, 0xff',
+             'envelope: drop: packet is not a google.protobuf.Any'),
+            (root, 'plain', 'plain', '0x08, 0x0b', 'plain: drop: '),        # level = 11 > 10
+        ]
+        for protos, unit, entry, packet, expected in cases:
+            out = os.path.join(self.tmp, 'ctx_out_' + unit)
+            status, _, err = run_backend('gen-c', '--protos-root', protos, '--out', out, '--with-runtime',
+                                         '--unit', unit)
+            self.assertEqual(status, 0, err)
+            unit_dir = os.path.join(out, unit)
+            with open(os.path.join(unit_dir, unit + '.pb.c')) as handle:
+                text = handle.read()
+            self.assertIn('PB_VALIDATE_FILTER_DROP_CTX(ctx, "%s", ' % entry, text)
+            self.assertNotIn('(void)ctx;\n    if (!pb_filter_read_any', text)
+            main = os.path.join(unit_dir, 'main_ctx.c')
+            with open(main, 'w') as handle:
+                handle.write('#include <stdio.h>\n'
+                             '#include "%s.pb.h"\n'
+                             'void filter_error(void *ctx, const char *msg) { printf("[%%s] %%s", (const char *)ctx, msg); }\n'
+                             'int main(void) {\n'
+                             '    static const uint8_t bad[] = { %s };\n'
+                             '    char link_a[] = "link-a", link_b[] = "link-b";\n'
+                             '    printf("udp=%%d tcp=%%d\\n", %s_udp(link_a, bad, sizeof(bad)),\n'
+                             '           %s_tcp(link_b, bad, sizeof(bad), true));\n'
+                             '    return 0;\n'
+                             '}\n' % (unit, packet, entry, entry))
+            sources = [os.path.join(unit_dir, f) for f in os.listdir(unit_dir) if f.endswith('.c')]
+            for extra in ([], ['-DPB_VALIDATE_DEBUG']):
+                exe = os.path.join(unit_dir, 'ctx%s.exe' % len(extra))
+                build = subprocess.run(cc + ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', unit_dir,
+                                             '-include', logger, '-o', exe] + extra + sources,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+                self.assertEqual(build.returncode, 0, build.stdout[-3000:])
+                run = subprocess.run([exe], stdout=subprocess.PIPE, universal_newlines=True)
+                self.assertIn('[link-a] ' + expected, run.stdout)
+                self.assertIn('[link-b] ' + expected, run.stdout)
+                self.assertIn('udp=-1 tcp=-1', run.stdout)
+            # No hook defined: ctx is unused everywhere, and that is not a warning.
+            self.compile_each(cc, ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', unit_dir],
+                              [os.path.join(unit_dir, unit + '.pb.c')])
 
     def test_refresh_schema_after_proto_edit(self):
         root = os.path.join(self.tmp, 'protos')

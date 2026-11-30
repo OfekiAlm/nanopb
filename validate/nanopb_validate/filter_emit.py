@@ -56,7 +56,7 @@ class FilterEmitter(object):
         yield '/**\n'
         yield ' * @brief Decode and validate a UDP datagram carrying %s.\n' % spec.entry.fqn
         yield ' *\n'
-        yield ' * @param ctx           Optional user context (unused; reserved).\n'
+        yield ' * @param ctx           Your context, handed to the drop log (PB_VALIDATE_FILTER_LOG_CTX); may be NULL.\n'
         yield ' * @param packet        Pointer to the received datagram.\n'
         yield ' * @param packet_size   Length of the datagram in bytes.\n'
         yield ' * @return 0 to allow the packet, -1 to reject it.\n'
@@ -66,7 +66,7 @@ class FilterEmitter(object):
         yield '/**\n'
         yield ' * @brief Decode and validate a stream message carrying %s.\n' % spec.entry.fqn
         yield ' *\n'
-        yield ' * @param ctx           Optional user context (unused; reserved).\n'
+        yield ' * @param ctx           Your context, handed to the drop log (PB_VALIDATE_FILTER_LOG_CTX); may be NULL.\n'
         yield ' * @param packet        Pointer to one complete framed message.\n'
         yield ' * @param packet_size   Length of the message in bytes.\n'
         yield ' * @param is_to_server  True if the direction is client -> server.\n'
@@ -111,7 +111,7 @@ class FilterEmitter(object):
             yield '%s{\n' % indent
             yield '%s    pb_size_t pbv_vi;\n' % indent
             yield '%s    for (pbv_vi = 0; pbv_vi < violations->count; pbv_vi++) {\n' % indent
-            yield ('%s        PB_VALIDATE_FILTER_RULE("%s", '
+            yield ('%s        PB_VALIDATE_FILTER_RULE_CTX(ctx, "%s", '
                    'violations->violations[pbv_vi].field_path, '
                    'violations->violations[pbv_vi].constraint_id, '
                    'violations->violations[pbv_vi].message);\n') % (indent, reason)
@@ -143,6 +143,7 @@ class FilterEmitter(object):
         yield '    pb_istream_t stream = pb_istream_from_buffer(packet, packet_size);\n'
         for line in self._decode_buffer('    ', spec.entry.ctype, 'envelope'):
             yield line
+        yield '    (void)ctx;\n'
         yield '\n'
         yield '#ifdef PB_VALIDATE_DEBUG\n'
         yield '    pb_violations_init(violations);\n'
@@ -297,15 +298,13 @@ class FilterEmitter(object):
         spec = self.spec
         yield '%s\n' % spec.udp_signature
         yield '{\n'
-        yield '    (void)ctx;\n'
-        yield '    return %s_filter_core(packet, packet_size);\n' % spec.symbol_prefix
+        yield '    return %s_filter_core(ctx, packet, packet_size);\n' % spec.symbol_prefix
         yield '}\n'
         yield '\n'
         yield '%s\n' % spec.tcp_signature
         yield '{\n'
-        yield '    (void)ctx;\n'
         yield '    (void)is_to_server;\n'
-        yield '    return %s_filter_core(packet, packet_size);\n' % spec.symbol_prefix
+        yield '    return %s_filter_core(ctx, packet, packet_size);\n' % spec.symbol_prefix
         yield '}\n'
 
 
@@ -394,7 +393,7 @@ class ProtocolFilterEmitter(object):
         yield ' *\n'
         yield what
         yield ' *\n'
-        yield ' * @param ctx           Optional user context (unused; reserved).\n'
+        yield ' * @param ctx           Your context, handed to the drop log (PB_VALIDATE_FILTER_LOG_CTX); may be NULL.\n'
         yield ' * @param packet        Pointer to the received datagram.\n'
         yield ' * @param packet_size   Length of the datagram in bytes.\n'
         yield ' * @return 0 to allow the packet, -1 to drop it.\n'
@@ -405,7 +404,7 @@ class ProtocolFilterEmitter(object):
         yield ' *\n'
         yield what
         yield ' *\n'
-        yield ' * @param ctx           Optional user context (unused; reserved).\n'
+        yield ' * @param ctx           Your context, handed to the drop log (PB_VALIDATE_FILTER_LOG_CTX); may be NULL.\n'
         yield ' * @param packet        Pointer to one complete framed message.\n'
         yield ' * @param packet_size   Length of the message in bytes.\n'
         yield ' * @param is_to_server  True if the direction is client -> server.\n'
@@ -477,7 +476,7 @@ class ProtocolFilterEmitter(object):
         item = access if count is None else '%s[i%d]' % (access, level)
         inner = indent if count is None else indent + '        '
         if sub is self.any_ir:
-            body = ['%sif (%s_check_any_field(&%s, depth + 1) != 0) return %s;\n'
+            body = ['%sif (%s_check_any_field(ctx, &%s, depth + 1) != 0) return %s;\n'
                     % (inner, self.name, item, RET_REJECT)]
         else:
             body = self._walk(sub, item + '.', inner, level + 1, active)
@@ -525,7 +524,7 @@ class ProtocolFilterEmitter(object):
     def _check_function(self, fqn, msg, check, holds_any):
         """The check function of one message (see the comment above them in the C)."""
         ctype = self.ctype(msg)
-        signature = 'static int %s(const pb_byte_t *value, size_t value_size, int depth)\n' % check
+        signature = 'static int %s(void *ctx, const pb_byte_t *value, size_t value_size, int depth)\n' % check
         if not holds_any:
             yield '/** @brief Check one %s: pb_decode, then its validator. 0 allows, -1 drops. */\n' % fqn
             yield signature
@@ -537,6 +536,7 @@ class ProtocolFilterEmitter(object):
             yield '#endif\n'
             for line in self._decode_and_validate(fqn, msg, '&msg'):
                 yield line
+            yield '    (void)ctx;\n'
             yield '    (void)depth;\n'
             yield '    return %s;\n' % RET_ALLOW
             yield '}\n\n'
@@ -589,7 +589,7 @@ class ProtocolFilterEmitter(object):
         yield ' */\n\n'
 
         if nested:
-            yield 'static int %s_check_any_field(const %s *any, int depth);\n\n' % (name, any_ctype)
+            yield 'static int %s_check_any_field(void *ctx, const %s *any, int depth);\n\n' % (name, any_ctype)
         for fqn, msg in irs:
             for line in self._check_function(fqn, msg, check_names[fqn], str(msg.name) in nested):
                 yield line
@@ -604,7 +604,7 @@ class ProtocolFilterEmitter(object):
 
         indent = ' ' * len('static int %s_check_any(' % name)
         yield '/** @brief The type_url is the opcode: it selects the message that checks value. */\n'
-        yield 'static int %s_check_any(const char *type_url, size_t type_url_size,\n' % name
+        yield 'static int %s_check_any(void *ctx, const char *type_url, size_t type_url_size,\n' % name
         yield '%sconst pb_byte_t *value, size_t value_size, int depth)\n' % indent
         yield '{\n'
         yield '    const pb_filter_route_t *route;\n\n'
@@ -619,26 +619,25 @@ class ProtocolFilterEmitter(object):
         for line in self._reject('        ', 'type_url is not a message of this protocol'):
             yield line
         yield '    }\n'
-        yield '    return route->check(value, value_size, depth);\n'
+        yield '    return route->check(ctx, value, value_size, depth);\n'
         yield '}\n\n'
 
         if nested:
             yield '/** @brief Check the message inside a google.protobuf.Any field of a decoded message. */\n'
-            yield 'static int %s_check_any_field(const %s *any, int depth)\n' % (name, any_ctype)
+            yield 'static int %s_check_any_field(void *ctx, const %s *any, int depth)\n' % (name, any_ctype)
             yield '{\n'
-            yield ('    return %s_check_any(any->type_url, sizeof(any->type_url),\n'
+            yield ('    return %s_check_any(ctx, any->type_url, sizeof(any->type_url),\n'
                    '%sany->value.bytes, any->value.size, depth);\n'
                    % (name, ' ' * len('    return %s_check_any(' % name)))
             yield '}\n\n'
 
         yield 'int %s_udp(void *ctx, const uint8_t *packet, size_t packet_size)\n{\n' % public
         yield '    pb_filter_any_t any;\n\n'
-        yield '    (void)ctx;\n'
         yield '    if (!pb_filter_read_any(packet, packet_size, &any)) {\n'
         for line in self._reject('        ', 'packet is not a google.protobuf.Any'):
             yield line
         yield '    }\n'
-        yield '    return %s_check_any(any.type_url, any.type_url_size, any.value, any.value_size, 0);\n' % name
+        yield '    return %s_check_any(ctx, any.type_url, any.type_url_size, any.value, any.value_size, 0);\n' % name
         yield '}\n\n'
         yield 'int %s_tcp(void *ctx, const uint8_t *packet, size_t packet_size, bool is_to_server)\n{\n' % public
         yield '    (void)is_to_server;\n    return %s_udp(ctx, packet, packet_size);\n}\n' % public

@@ -386,7 +386,7 @@ def merge_unit(unit, gendir, outdir, validate, protocol=None, author=None, publi
     has_filters = False
     for name in pb_sources:
         with open(os.path.join(gendir, name)) as handle:
-            has_filters = has_filters or 'PB_VALIDATE_FILTER_DROP(' in handle.read()
+            has_filters = has_filters or 'PB_VALIDATE_FILTER_DROP_CTX(' in handle.read()
 
     write_header(pb_h, 'NANOPB_UNIT_%s_PB_H_INCLUDED' % ident, [], pb_headers)
     write_source(pb_c, [pb_h] + ([validate_h] if has_filters and validate_headers else []), pb_sources)

@@ -67,6 +67,9 @@ if (fleet_udp(NULL, data, size) != 0)
   `PB_VALIDATE_FILTER_LOG` one ready-made string, so a one-argument logger works too
   (`#define PB_VALIDATE_FILTER_LOG(line) my_log(line)`). `PB_VALIDATE_DEBUG` builds also
   log each violated rule through `PB_VALIDATE_FILTER_RULE(reason, path, rule_id, message)`.
+- Logging with the `ctx` you pass to `fleet_udp(ctx, ...)`: define
+  `#define PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) filter_error((ctx), (msg))` instead; every
+  drop then calls it with that `ctx` and one string.
 - Several protocols in one program: compile each `<out>/<protocol>/*.c` and the nanopb
   runtime once (`<out>/common/` when they were generated together with `--with-runtime`).
 - Use `pb_validate.c/.h` from the same checkout as the generator: generated code stops with
