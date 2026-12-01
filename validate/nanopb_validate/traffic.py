@@ -250,7 +250,7 @@ def cmd_gen_data(args):
             os.makedirs(outdir)
         produced = []
         gen = unit_data_generator(unit, DataGenerator)
-        for msg in unit.messages():
+        for msg in (unit.messages() if args.all_messages or wanted else unit.packet_messages()):
             short = msg.split('.')[-1]
             if wanted and msg not in wanted and short not in wanted:
                 continue
@@ -617,7 +617,9 @@ def cmd_gen_packets(args):
         # Any payloads only of messages the protocol's filter and dissector accept
         # (google.protobuf.Timestamp is not one of them), in every mode.
         gen.any_allowed = set(protocol_messages(unit))
-        for msg in ([direct[unit.name]] if unit.name in direct else unit.messages()):
+        # Packets are messages; files other files import hold structures, not packets.
+        own = unit.messages() if args.all_messages else unit.packet_messages()
+        for msg in ([direct[unit.name]] if unit.name in direct else own):
             for i in range(args.valid):
                 # Retry a few seeds if a sample does not fit an Any wrapper.
                 for attempt in range(5):

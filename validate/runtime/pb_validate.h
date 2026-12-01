@@ -1059,10 +1059,52 @@ extern "C"
     #endif
 
     /* Debug builds (PB_VALIDATE_DEBUG) only: PB_VALIDATE_FILTER_RULE with ctx.
-     * The default drops ctx and calls PB_VALIDATE_FILTER_RULE. */
+     * With PB_VALIDATE_FILTER_LOG_CTX defined, every violated rule goes to it too,
+     * as ONE string "<reason>: <field path> <rule id>: <message>\n" (joined at run
+     * time in a stack buffer of PB_VALIDATE_RULE_LINE_LENGTH bytes, cut if longer),
+     * so a (ctx, message) logger sees the drop line and the rules after it.
+     * Otherwise ctx is dropped and PB_VALIDATE_FILTER_RULE is called. */
+    #ifndef PB_VALIDATE_RULE_LINE_LENGTH
+    #define PB_VALIDATE_RULE_LINE_LENGTH (PB_VALIDATE_MAX_PATH_LENGTH + PB_VALIDATE_MAX_MESSAGE_LENGTH + 96)
+    #endif
+    #if defined(PB_VALIDATE_DEBUG) && defined(PB_VALIDATE_FILTER_LOG_CTX)
+    static inline char *pb_validate_rule_line_put(char *out, char *end, const char *text)
+    {
+        while (text && *text && out < end)
+            *out++ = *text++;
+        return out;
+    }
+
+    /* "<reason>: <field_path> <rule_id>: <message>\n" into line[size], NUL-terminated. */
+    static inline const char *pb_validate_rule_line(char *line, size_t size, const char *reason,
+                                                    const char *field_path, const char *rule_id,
+                                                    const char *message)
+    {
+        char *end = line + size - 2; /* room for "\n" and the NUL */
+        char *out = pb_validate_rule_line_put(line, end, reason);
+        out = pb_validate_rule_line_put(out, end, ": ");
+        out = pb_validate_rule_line_put(out, end, field_path);
+        out = pb_validate_rule_line_put(out, end, " ");
+        out = pb_validate_rule_line_put(out, end, rule_id);
+        out = pb_validate_rule_line_put(out, end, ": ");
+        out = pb_validate_rule_line_put(out, end, message);
+        *out++ = '\n';
+        *out = '\0';
+        return line;
+    }
+    #endif
     #ifndef PB_VALIDATE_FILTER_RULE_CTX
+    #ifdef PB_VALIDATE_FILTER_LOG_CTX
+    #define PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, field_path, rule_id, message)                     \
+        do {                                                                                            \
+            char pbv_rule_line[PB_VALIDATE_RULE_LINE_LENGTH];                                           \
+            PB_VALIDATE_FILTER_LOG_CTX((ctx), pb_validate_rule_line(pbv_rule_line, sizeof(pbv_rule_line), \
+                                       (reason), (field_path), (rule_id), (message)));                  \
+        } while (0)
+    #else
     #define PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, field_path, rule_id, message) \
         PB_VALIDATE_FILTER_RULE(reason, field_path, rule_id, message)
+    #endif
     #endif
 
     /* Rule types for internal use */

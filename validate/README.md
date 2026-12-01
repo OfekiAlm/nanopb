@@ -40,10 +40,10 @@ works the same.
 | `check PROTOS_DIR` | Compiles every protocol and reports errors (syntax, imports, rules the generator cannot honour, fields without `max_size`/`max_count`: they would be `pb_callback_t`) and warnings (messages needing `PB_FIELD_32BIT`, filters that cannot be built). Exit 1 on errors. |
 | `gen PROTOS_DIR --out DIR` | Per protocol: one merged `<p>.pb.c/.h` (messages, descriptors, packet filters) and `<p>_validate.c/.h`. `--with-runtime` also copies the C runtime; `--filter-name NAME` names the protocol filter `NAME_udp/_tcp` (default `{unit}` = protocol folder); `--compile-if CONFIG_COMPILE_FILTER` wraps every generated `.c` and `.h` in `#ifdef CONFIG_COMPILE_FILTER ... #endif`, so they compile only when your build defines it; `--first-include FILE` puts `#include "FILE"` at the top of every file, before that `#ifdef`; `--header-dir filter/{unit}` makes the generated files include each other as `"filter/camera/camera_validate.h"`; `--include-prefix NanoPB` makes the generated C include `<NanoPB/pb.h>` (the runtime then goes to `<out>/<p>/NanoPB/`). Imports from outside a protocol folder get that protocol's prefix, so all protocols link into one program; with several protocols and `--with-runtime` the runtime goes once to `<out>/common/`. |
 | `gen FILE.proto ...` | Per file, like nanopb: `<f>.pb.c/.h` and `<f>_validate.c/.h`. `--filter pkg.Msg` adds a filter; `--nanopb-opt` passes nanopb options to both generators. |
-| `packets PROTOS_DIR --out DIR` | A capture of PASSED and DROPPED packets of every message, plus each packet as a C array and hex; installs the dissector schema. `--sizes small,medium,large,fragmented` (or `MIN-MAX`) adds, per message, one valid packet of 100-256, 400-800, 900-1470 bytes and more than one MTU; a range a message cannot reach is listed with its real smallest and largest packet. Over `--mtu` (1500) a packet is written as IPv4 fragments, which Wireshark reassembles. |
+| `packets PROTOS_DIR --out DIR` | A capture of PASSED and DROPPED packets of every message (of the `.proto` files no other file of the protocol imports: an imported file holds structures carried inside messages, not packets; `--all-messages` makes packets of every message), plus each packet as a C array and hex; installs the dissector schema. `--sizes small,medium,large,fragmented` (or `MIN-MAX`) adds, per message, one valid packet of 100-256, 400-800, 900-1470 bytes and more than one MTU; a range a message cannot reach is listed with its real smallest and largest packet. Over `--mtu` (1500) a packet is written as IPv4 fragments, which Wireshark reassembles. |
 | `wireshark install` | Installs the Lua plugins and a private copy of this tool into Wireshark (once). |
 | `wireshark load` / `refresh` | Loads a protos directory into the dissector now / rebuilds it if protos changed (the dissector runs `refresh` at startup). |
-| `test [--py] [--c] [--perf] [--security]` | Runs the tests below. |
+| `test [--py] [--c] [--perf] [--security]` | Runs the tests below. `validate/tools/run_all_tests.sh` (bash, CI) runs nanopb's suite and both of these with a virtualenv's Python (`VENV_DIR`, or `venv`/`.venv` in the checkout); its header lists the settings. |
 
 Every command takes `--help`. Directory commands print a JSON result (the
 Wireshark plugins read it) ending in `__EXIT__=<status>`.
@@ -69,7 +69,19 @@ if (fleet_udp(NULL, data, size) != 0)
   log each violated rule through `PB_VALIDATE_FILTER_RULE(reason, path, rule_id, message)`.
 - Logging with the `ctx` you pass to `fleet_udp(ctx, ...)`: define
   `#define PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) filter_error((ctx), (msg))` instead; every
-  drop then calls it with that `ctx` and one string.
+  drop then calls it with that `ctx` and one string, and in `PB_VALIDATE_DEBUG` builds every
+  violated rule too (one string per rule, `"<reason>: <field> <rule id>: <message>
+"`).
+  `pb_filter_macros.h` (`PB_LOG_*`, `PB_ERROR_*`, `PB_CHECK_*`) uses it as well when there is no
+  `filter.h`. The natural place is your `--first-include` header, which every generated
+  `.c`/`.h` includes first:
+
+  ```c
+  /* filter_source_include.h */
+  #define CONFIG_COMPILE_FILTER
+  void filter_error(void *ctx, const char *errorstring);
+  #define PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) filter_error((ctx), (msg))
+  ```
 - Several protocols in one program: compile each `<out>/<protocol>/*.c` and the nanopb
   runtime once (`<out>/common/` when they were generated together with `--with-runtime`).
 - Use `pb_validate.c/.h` from the same checkout as the generator: generated code stops with
@@ -97,7 +109,9 @@ if (fleet_udp(NULL, data, size) != 0)
   `#include "filter/camera/camera_validate.h"`. If the build does not define
   `CONFIG_COMPILE_FILTER` the files compile to nothing. In Wireshark these are three fields of
   Tools > nanopb > Set protos directory, saved for every Generate C; `wireshark install`
-  takes the same options only to pre-fill them. Nothing else needs them.
+  takes the same options only to pre-fill them (each Tools > nanopb action reads them again,
+  so an install while Wireshark is open counts too, and Generate C lists what it put at the
+  top of every file). Nothing else needs them.
 - Static storage only, no callbacks, no malloc: `gen` refuses a protocol in which any field
   would be a `pb_callback_t` (string, bytes, repeated or map without `max_size`/`max_count`)
   or a pointer, and names each field; `--allow-callbacks` turns that off.

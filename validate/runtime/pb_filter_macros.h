@@ -1,7 +1,8 @@
 /* Usage: include in *_validate.c to enable optional filter integration.
  * Auto-detects filter.h (or force with -DPB_FORCE_FILTER / disable with -DPB_FORCE_NO_FILTER / manual -DPB_HAS_FILTER).
  * Mode A: error macros call filter_error_packet_size()/filter_error then return false; check macros log via filter_check_* and yield boolean; PB_LOG_* emits filter_error.
- * Mode B: error macros return false; check macros are pure comparisons; PB_LOG_* no-ops.
+ * Mode B: error macros return false; check macros are pure comparisons; PB_LOG_* no-ops,
+ *   unless PB_VALIDATE_FILTER_LOG_CTX(ctx, msg) is defined: then errors and PB_LOG_* call it.
  * Macros: PB_ERROR_BUFFER_TOO_SMALL / PB_ERROR_BUFFER_TOO_BIG / PB_CHECK_EQ / PB_CHECK_RANGE / PB_CHECK_MIN / PB_CHECK_MAX / PB_VALIDATE_PACKET_SIZE / PB_LOG_INVALID_OPCODE / PB_LOG_INVALID_HEADER.
  */
 
@@ -42,10 +43,17 @@
 #  define PB_FILTER_CALL_BOUNDARY(ctx,var,minv,maxv) ((void)0)
 #  define PB_FILTER_CALL_MIN(ctx,var,minv) ((void)0)
 #  define PB_FILTER_CALL_MAX(ctx,var,maxv) ((void)0)
-#  define PB_FILTER_CALL_ERROR(ctx,errstr) ((void)0)
+#  ifdef PB_VALIDATE_FILTER_LOG_CTX
+     /* No filter.h: the same (ctx, message) logger as the generated filters. */
+#    define PB_FILTER_CALL_ERROR(ctx,errstr) PB_VALIDATE_FILTER_LOG_CTX((ctx),(errstr))
+#    undef PB_FILTER_CALL_ERROR_PACKET_SIZE
+#    define PB_FILTER_CALL_ERROR_PACKET_SIZE(ctx,errstr,packet_size,allowed_size) PB_VALIDATE_FILTER_LOG_CTX((ctx),(errstr))
+#  else
+#    define PB_FILTER_CALL_ERROR(ctx,errstr) ((void)0)
+#  endif
 #endif
 
-#ifdef PB_HAS_FILTER
+#if defined(PB_HAS_FILTER) || defined(PB_VALIDATE_FILTER_LOG_CTX)
 #  define PB_ERROR_BUFFER_TOO_SMALL(ctx,struct_size,packet_size) do { PB_FILTER_CALL_ERROR_PACKET_SIZE((ctx),"buffer_too_small",(packet_size),(struct_size)); return false; } while(0)
 #  define PB_ERROR_BUFFER_TOO_BIG(ctx,struct_size,packet_size)   do { PB_FILTER_CALL_ERROR_PACKET_SIZE((ctx),"buffer_too_big",(packet_size),(struct_size)); return false; } while(0)
 #else
@@ -67,7 +75,7 @@
 
 #define PB_VALIDATE_PACKET_SIZE(ctx,struct_size,packet_size) do { if ((packet_size) < (struct_size)) { PB_ERROR_BUFFER_TOO_SMALL((ctx),(struct_size),(packet_size)); } else if ((packet_size) > (struct_size)) { PB_ERROR_BUFFER_TOO_BIG((ctx),(struct_size),(packet_size)); } } while(0)
 
-#ifdef PB_HAS_FILTER
+#if defined(PB_HAS_FILTER) || defined(PB_VALIDATE_FILTER_LOG_CTX)
 #  define PB_LOG_INVALID_OPCODE(ctx) do { PB_FILTER_CALL_ERROR((ctx),"invalid_opcode"); } while(0)
 #  define PB_LOG_INVALID_HEADER(ctx) do { PB_FILTER_CALL_ERROR((ctx),"invalid_header"); } while(0)
 #else

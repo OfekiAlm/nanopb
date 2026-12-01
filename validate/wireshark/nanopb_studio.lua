@@ -109,10 +109,24 @@ local function save_config()
     return true
 end
 
-load_config()
--- The earlier #define option became compile_if.
-if config.compile_if == "" and config.c_defines ~= "" then config.compile_if = config.c_defines end
-config.c_defines = ""
+local function reload_config()
+    load_config()
+    -- The earlier #define option became compile_if.
+    if config.compile_if == "" and config.c_defines ~= "" then config.compile_if = config.c_defines end
+    config.c_defines = ""
+end
+
+reload_config()
+
+-- Every menu action reads the saved state again first: `wireshark install --first-include ...`
+-- (or another Wireshark window) may have changed it since this plugin was loaded, and a
+-- save from the stale copy would write the old values back.
+local function fresh(action)
+    return function(...)
+        reload_config()
+        return action(...)
+    end
+end
 
 local function output_dir()
     if config.output_dir ~= "" then return config.output_dir end
@@ -180,8 +194,8 @@ local function add_common(args)
     args[#args + 1] = "--protos-root"
     args[#args + 1] = config.protos_root
     -- Not asked for in the dialogs; can be set by hand in the state file.
-    for inc in string.gmatch(config.extra_includes or "", "[^;]+") do
-        inc = inc:match("^%s*(.-)%s*$")
+    for item in string.gmatch(config.extra_includes or "", "[^;]+") do
+        local inc = item:match("^%s*(.-)%s*$")
         if inc ~= "" then
             args[#args + 1] = "-I"
             args[#args + 1] = inc
@@ -474,7 +488,24 @@ local function gen_c()
             end
             local ok, text = run_backend(args)
             if not ok then return false, text end
-            return true, (json_string(text, "summary") or text) .. "\n\n" ..
+            -- Say what went at the top of every file, so a missing first include is seen at once.
+            local top = {}
+            for name in string.gmatch(config.first_include or "", "%S+") do
+                top[#top + 1] = "  #include \"" .. name .. "\""
+            end
+            for name in string.gmatch(config.compile_if or "", "%S+") do
+                top[#top + 1] = "  #ifdef " .. name
+            end
+            local layout
+            if #top > 0 then
+                layout = "Every generated .c/.h starts with:\n" .. table.concat(top, "\n") .. "\n"
+            else
+                layout = "No first #include and no #ifdef (Tools > nanopb > Set protos directory sets them).\n"
+            end
+            if (config.header_dir or "") ~= "" then
+                layout = layout .. "The generated files include each other from " .. config.header_dir .. "/.\n"
+            end
+            return true, (json_string(text, "summary") or text) .. "\n\n" .. layout .. "\n" ..
                 "<unit>.pb.c/.h: all messages, PB_BINDs and the packet filters (_udp/_tcp).\n" ..
                 "<unit>_validate.c/.h: all <unit>_validate_<message> validators.\n" ..
                 "Add all four to your project, next to the nanopb runtime.\n" ..
@@ -774,8 +805,8 @@ end
 
 pcall(install_highlights)
 
-register_menu("nanopb/Set protos directory (once)...", set_directory, MENU_TOOLS_UNSORTED)
-register_menu("nanopb/Generate C (merged + validation)...", gen_c, MENU_TOOLS_UNSORTED)
-register_menu("nanopb/Generate test packets (passed + dropped)...", gen_packets, MENU_TOOLS_UNSORTED)
-register_menu("nanopb/Add nanopb rules to buf protos...", buf_append, MENU_TOOLS_UNSORTED)
+register_menu("nanopb/Set protos directory (once)...", fresh(set_directory), MENU_TOOLS_UNSORTED)
+register_menu("nanopb/Generate C (merged + validation)...", fresh(gen_c), MENU_TOOLS_UNSORTED)
+register_menu("nanopb/Generate test packets (passed + dropped)...", fresh(gen_packets), MENU_TOOLS_UNSORTED)
+register_menu("nanopb/Add nanopb rules to buf protos...", fresh(buf_append), MENU_TOOLS_UNSORTED)
 register_menu("nanopb/About", about, MENU_TOOLS_UNSORTED)

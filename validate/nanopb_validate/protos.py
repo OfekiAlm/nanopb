@@ -430,6 +430,24 @@ class Unit(object):
                 result.append((fdesc.package + '.' if fdesc.package else '') + msg.name)
         return result
 
+    def packet_messages(self):
+        """The messages a test packet is made of: those of the protocol's files that no
+        other file of the protocol imports. A file another one imports holds structures
+        (sub-messages, enums) that travel inside messages, not packets of their own.
+        All messages when every file is imported by another (never in a valid schema)."""
+
+        imported = set()
+        for fdesc in self.fds.file:
+            if fdesc.name in self.names:
+                imported.update(fdesc.dependency)
+        result = []
+        for fdesc in self.fds.file:
+            if fdesc.name not in self.names or fdesc.name in imported:
+                continue
+            for msg in fdesc.message_type:
+                result.append((fdesc.package + '.' if fdesc.package else '') + msg.name)
+        return result or self.messages()
+
 
 # ---------------------------------------------------------------------------
 # gen-c

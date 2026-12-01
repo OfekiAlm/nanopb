@@ -211,6 +211,21 @@ class BackendTests(unittest.TestCase):
         self.assertTrue(wrapped and all(e['port'] == 15999 for e in wrapped))
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, 'plugins', 'nanopb', 'schema.luadata')))
 
+    def test_gen_packets_only_messages_of_unimported_files(self):
+        """Packets are made of the messages of files no other file of the protocol imports:
+        envelope.proto imports payloads.proto, so Command and Ping travel inside an Envelope
+        and get no packets of their own; --all-messages brings them back."""
+        for extra in ([], ['--mode', 'protocol']):
+            _, manifest = self.gen_packets(FIXTURES, *extra)
+            sent = set(e['message'] for e in manifest['packets'])
+            self.assertIn('demo.envelope.Envelope', sent)
+            self.assertIn('demo.telemetry.Telemetry', sent)
+            self.assertFalse(sent & {'demo.payloads.Command', 'demo.payloads.Ping'}, sent)
+        _, manifest = self.gen_packets(FIXTURES, '--all-messages')
+        sent = set(e['message'] for e in manifest['packets'])
+        self.assertIn('demo.payloads.Command', sent)
+        self.assertIn('demo.payloads.Ping', sent)
+
     def test_gen_packets_reports_schema_changes(self):
         first, _ = self.gen_packets(FIXTURES)
         second, _ = self.gen_packets(FIXTURES)
@@ -1145,6 +1160,13 @@ class BackendTests(unittest.TestCase):
                 self.assertIn('[link-a] ' + expected, run.stdout)
                 self.assertIn('[link-b] ' + expected, run.stdout)
                 self.assertIn('udp=-1 tcp=-1', run.stdout)
+                if extra and unit == 'plain':
+                    # Debug builds: every violated rule reaches the same (ctx, msg) logger, one line each.
+                    rules = [line for line in run.stdout.splitlines() if 'uint32.lte' in line]
+                    self.assertEqual(len(rules), 2, run.stdout)
+                    self.assertTrue(rules[0].startswith('[link-a] ') and rules[1].startswith('[link-b] '),
+                                    run.stdout)
+                    self.assertIn('level', rules[0])
             # No hook defined: ctx is unused everywhere, and that is not a warning.
             self.compile_each(cc, ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', unit_dir],
                               [os.path.join(unit_dir, unit + '.pb.c')])

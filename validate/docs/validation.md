@@ -446,9 +446,13 @@ Both a printf-style and a one-argument logger work:
 Define `PB_VALIDATE_FILTER_DROP` yourself to count drops or use another format, or
 `PB_VALIDATE_FILTER_DROP_CTX(ctx, filter_name, reason)` to do the same with `ctx`.
 With `PB_VALIDATE_DEBUG`, the filter also logs each violated rule after the drop
-line through `PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, field_path, rule_id, message)`,
-which by default drops `ctx` and calls `PB_VALIDATE_FILTER_RULE(reason, field_path,
-rule_id, message)`; its
+line through `PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, field_path, rule_id, message)`.
+With `PB_VALIDATE_FILTER_LOG_CTX` defined, that hands `PB_VALIDATE_FILTER_LOG_CTX` the
+same `ctx` and ONE string per rule, `"<reason>: <field_path> <rule_id>: <message>\n"`,
+joined at run time in a stack buffer of `PB_VALIDATE_RULE_LINE_LENGTH` bytes (default:
+path + message lengths + 96; a longer line is cut), so `filter_error(ctx, errorstring)`
+gets the drop line and every rule line. Without it, `ctx` is dropped and
+`PB_VALIDATE_FILTER_RULE(reason, field_path, rule_id, message)` is called; its
 default formats printf-style through `PB_VALIDATE_FILTER_LOG`, so with a
 one-argument logger define it as well, e.g.
 `#define PB_VALIDATE_FILTER_RULE(reason, path, id, msg) my_log(path)`.

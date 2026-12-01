@@ -116,6 +116,8 @@ def build_parser():
     p.add_argument('--seed', type=int, default=None, help='random seed (sample i uses seed+i)')
     p.add_argument('--count', type=int, default=1, help='samples per message')
     p.add_argument('--formats', default='bin,c,hex', help='any of bin,c,hex')
+    p.add_argument('--all-messages', action='store_true',
+                   help='every message; default: only messages of .proto files no other file imports')
     p.set_defaults(func=cmd_gen_data)
 
     p = sub.add_parser('schema', help='write the dissector schema')
@@ -162,6 +164,9 @@ def build_parser():
     p.add_argument('--mtu', type=int, default=1500,
                    help='IP MTU of the capture (default 1500): bigger UDP datagrams are written as fragments')
     p.add_argument('--max-invalid', type=int, default=40, help='invalid packets per message at most (default 40)')
+    p.add_argument('--all-messages', action='store_true',
+                   help='packets of every message; default: only messages of .proto files no other file of the '
+                        'protocol imports (imported files hold structures carried inside messages)')
     p.add_argument('--seed', type=int, default=1, help='random seed (default 1)')
     p.add_argument('--format', choices=('pcapng', 'pcap'), default='pcapng')
     p.add_argument('--plugins-dir', default=None,
