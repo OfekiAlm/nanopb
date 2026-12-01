@@ -1,3 +1,0 @@
-# Shell scripts keep LF on Windows checkouts too (core.autocrlf): bash stops on CRLF
-# with "$'\r': command not found".
-*.sh text eol=lf
