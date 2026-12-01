@@ -43,7 +43,7 @@ works the same.
 | `packets PROTOS_DIR --out DIR` | A capture of PASSED and DROPPED packets of every message (of the `.proto` files no other file of the protocol imports: an imported file holds structures carried inside messages, not packets; `--all-messages` makes packets of every message), plus each packet as a C array and hex; installs the dissector schema. `--sizes small,medium,large,fragmented` (or `MIN-MAX`) adds, per message, one valid packet of 100-256, 400-800, 900-1470 bytes and more than one MTU; a range a message cannot reach is listed with its real smallest and largest packet. Over `--mtu` (1500) a packet is written as IPv4 fragments, which Wireshark reassembles. |
 | `wireshark install` | Installs the Lua plugins and a private copy of this tool into Wireshark (once). |
 | `wireshark load` / `refresh` | Loads a protos directory into the dissector now / rebuilds it if protos changed (the dissector runs `refresh` at startup). |
-| `test [--py] [--c] [--perf] [--security]` | Runs the tests below. `validate/tools/run_all_tests.sh` (bash, CI) runs nanopb's suite and both of these with a virtualenv's Python (`VENV_DIR`, or `venv`/`.venv` in the checkout); its header lists the settings. |
+| `test [--py] [--c] [--perf] [--security]` | Runs the tests below. |
 
 Every command takes `--help`. Directory commands print a JSON result (the
 Wireshark plugins read it) ending in `__EXIT__=<status>`.
