@@ -451,7 +451,9 @@ With `PB_VALIDATE_FILTER_LOG_CTX` defined, that hands `PB_VALIDATE_FILTER_LOG_CT
 same `ctx` and ONE string per rule, `"<reason>: <field_path> <rule_id>: <message>\n"`,
 joined at run time in a stack buffer of `PB_VALIDATE_RULE_LINE_LENGTH` bytes (default:
 path + message lengths + 96; a longer line is cut), so `filter_error(ctx, errorstring)`
-gets the drop line and every rule line. Without it, `ctx` is dropped and
+gets the drop line and every rule line (from the root-message filter and from every
+message check of a protocol filter, nested Anys included; a debug build keeps one
+`pb_violations_t` on the stack per check). Without it, `ctx` is dropped and
 `PB_VALIDATE_FILTER_RULE(reason, field_path, rule_id, message)` is called; its
 default formats printf-style through `PB_VALIDATE_FILTER_LOG`, so with a
 one-argument logger define it as well, e.g.

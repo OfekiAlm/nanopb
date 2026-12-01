@@ -511,15 +511,37 @@ class ProtocolFilterEmitter(object):
 
     def _decode_and_validate(self, fqn, msg, target):
         """pb_decode `value` into `target` (a pointer expression), then run the validator."""
+        reason = '%s validation failed' % fqn
+        # Debug builds collect the violated rules and log each one after the drop line.
+        yield '#ifdef PB_VALIDATE_DEBUG\n'
+        yield '    pb_violations_t violations;\n'
+        yield '#endif\n'
         yield '    pb_istream_t stream = pb_istream_from_buffer(value, value_size);\n\n'
         yield '    if (!pb_decode(&stream, %s_fields, %s)) {\n' % (self.ctype(msg), target)
         for line in self._reject('        ', 'cannot decode %s' % fqn):
             yield line
         yield '    }\n'
+        yield '#ifdef PB_VALIDATE_DEBUG\n'
+        yield '    pb_violations_init(&violations);\n'
+        yield '    if (!%s(%s, &violations)) {\n' % (validator_func_name(msg), target)
+        yield drop_line('        ', self.public_name, reason)
+        yield '        {\n'
+        yield '            pb_size_t i;\n'
+        yield '            for (i = 0; i < violations.count; i++) {\n'
+        yield ('                PB_VALIDATE_FILTER_RULE_CTX(ctx, "%s", violations.violations[i].field_path,\n'
+               '                                            violations.violations[i].constraint_id,\n'
+               '                                            violations.violations[i].message);\n'
+               % reason.replace('"', "'"))
+        yield '            }\n'
+        yield '        }\n'
+        yield '        return %s;\n' % RET_REJECT
+        yield '    }\n'
+        yield '#else\n'
         yield '    if (!%s(%s, NULL)) {\n' % (validator_func_name(msg), target)
-        for line in self._reject('        ', '%s validation failed' % fqn):
+        for line in self._reject('        ', reason):
             yield line
         yield '    }\n'
+        yield '#endif\n'
 
     def _check_function(self, fqn, msg, check, holds_any):
         """The check function of one message (see the comment above them in the C)."""

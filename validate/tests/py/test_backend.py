@@ -43,6 +43,18 @@ def unwrap_any(data):
     return value
 
 
+def _bad_body_packet():
+    """C bytes of Any{ demo.envelope.Envelope{ body = Any{ type_url demo.envelope.Envelope } } }."""
+    url = b'type.googleapis.com/demo.envelope.Envelope'
+    inner = b'\x0a' + bytes([len(url)]) + url
+    envelope = b'\x12' + bytes([len(inner)]) + inner
+    packet = b'\x0a' + bytes([len(url)]) + url + b'\x12' + bytes([len(envelope)]) + envelope
+    return ', '.join('0x%02x' % b for b in packet)
+
+
+BAD_BODY_PACKET = _bad_body_packet()
+
+
 def find_cc():
     """A C compiler command, or None (gcc/clang/cc on PATH, CC, or pip ziglang)."""
 
@@ -1126,7 +1138,11 @@ class BackendTests(unittest.TestCase):
             (FIXTURES, 'envelope', 'envelope', '0xff, 0xff, 0xff',
              'envelope: drop: packet is not a google.protobuf.Any'),
             (root, 'plain', 'plain', '0x08, 0x0b', 'plain: drop: '),        # level = 11 > 10
+            # Any{ Envelope{ body = Any{ Envelope } } }: body.any.in allows Ping and Command only.
+            (FIXTURES, 'envelope', 'envelope', BAD_BODY_PACKET,
+             'envelope: drop: demo.envelope.Envelope validation failed'),
         ]
+        rule_ids = {'plain': 'uint32.lte', 'envelope': 'any.in'}
         for protos, unit, entry, packet, expected in cases:
             out = os.path.join(self.tmp, 'ctx_out_' + unit)
             status, _, err = run_backend('gen-c', '--protos-root', protos, '--out', out, '--with-runtime',
@@ -1160,13 +1176,17 @@ class BackendTests(unittest.TestCase):
                 self.assertIn('[link-a] ' + expected, run.stdout)
                 self.assertIn('[link-b] ' + expected, run.stdout)
                 self.assertIn('udp=-1 tcp=-1', run.stdout)
-                if extra and unit == 'plain':
-                    # Debug builds: every violated rule reaches the same (ctx, msg) logger, one line each.
-                    rules = [line for line in run.stdout.splitlines() if 'uint32.lte' in line]
+                if 'validation failed' in expected or unit == 'plain':
+                    # Every violated rule reaches the same (ctx, msg) logger, one line each, in
+                    # debug builds only: the root-message filter and the protocol filter's checks.
+                    rules = [line for line in run.stdout.splitlines() if rule_ids[unit] in line]
+                    if not extra:
+                        self.assertEqual(rules, [], run.stdout)
+                        continue
                     self.assertEqual(len(rules), 2, run.stdout)
                     self.assertTrue(rules[0].startswith('[link-a] ') and rules[1].startswith('[link-b] '),
                                     run.stdout)
-                    self.assertIn('level', rules[0])
+                    self.assertIn('level' if unit == 'plain' else 'body', rules[0])
             # No hook defined: ctx is unused everywhere, and that is not a warning.
             self.compile_each(cc, ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', unit_dir],
                               [os.path.join(unit_dir, unit + '.pb.c')])
