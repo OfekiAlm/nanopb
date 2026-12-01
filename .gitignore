@@ -47,3 +47,6 @@ nul
 .claude/worktrees/
 .claude/settings.local.json
 nanopb_*_out/
+# Python virtualenvs, any name starting with venv or .venv (venv, .venv, venv311, ...)
+venv*/
+.venv*/
