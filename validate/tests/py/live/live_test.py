@@ -329,7 +329,25 @@ def checklist_markdown(cases):
 # ---------------------------------------------------------------------------
 
 
+TSHARK_SKIP_REASON = 'tshark not found'
+
+
+def tshark_has_lua(tshark):
+    """False for a tshark built without Lua (Rocky/RHEL 9's tshark 3.4.10 says
+    "without Lua" in --version): it cannot load the dissector at all."""
+
+    try:
+        out = subprocess.run([tshark, '--version'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             universal_newlines=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return 'without lua' not in ' '.join(out.lower().split())
+
+
 def find_tshark():
+    """tshark with Lua (the dissector needs it), or None; TSHARK_SKIP_REASON says why."""
+
+    global TSHARK_SKIP_REASON
     candidates = [os.environ.get('TSHARK'), shutil.which('tshark')]
     if os.name == 'nt':
         for base in (os.environ.get('ProgramFiles'), os.environ.get('ProgramFiles(x86)')):
@@ -337,7 +355,9 @@ def find_tshark():
                 candidates.append(os.path.join(base, 'Wireshark', 'tshark.exe'))
     for cand in candidates:
         if cand and os.path.isfile(cand):
-            return cand
+            if tshark_has_lua(cand):
+                return cand
+            TSHARK_SKIP_REASON = '%s is built without Lua: it cannot load the dissector' % cand
     return None
 
 

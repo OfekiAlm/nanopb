@@ -22,7 +22,7 @@ import live_test  # noqa: E402
 TSHARK = live_test.find_tshark()
 
 
-@unittest.skipIf(TSHARK is None, 'tshark not found')
+@unittest.skipIf(TSHARK is None, live_test.TSHARK_SKIP_REASON)
 class TsharkTests(unittest.TestCase):
     def test_live_capture(self):
         tmp = tempfile.mkdtemp(prefix='nanopb_ws_tshark_')

@@ -98,7 +98,7 @@ class PacketSizeTests(unittest.TestCase):
         import test_tshark
         live_test = test_tshark.live_test
         if test_tshark.TSHARK is None:
-            self.skipTest('tshark not found')
+            self.skipTest(live_test.TSHARK_SKIP_REASON)
         env = dict(os.environ, WIRESHARK_CONFIG_DIR=os.path.join(self.tmp, 'config'),
                    NANOPB_WS_SCHEMA=os.path.join(self.tmp, 'plugins', 'nanopb', 'schema.luadata'),
                    NANOPB_WS_PORTS=os.path.join(self.tmp, 'no_ports.luadata'))

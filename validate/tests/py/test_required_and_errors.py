@@ -137,7 +137,7 @@ class RequiredTests(unittest.TestCase):
         # set every required field, DROPPED ones leave one out).
         import test_tshark
         if test_tshark.TSHARK is None:
-            return
+            return                      # no tshark, or one without Lua (test_tshark says which)
         tmp = os.path.join(self.tmp, 'tshark')
         os.makedirs(tmp)
         test_tshark.TsharkTests.check_generated(self, os.path.join(self.tmp, 'protos'), tmp, 'protocol')
