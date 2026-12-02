@@ -550,7 +550,8 @@ def unit_data_generator(unit, DataGenerator):
         with open(path, 'w', newline='\n') as handle:
             handle.write('syntax = "proto3";\n')
             for name in unit.names:
-                handle.write('import "%s";\n' % name)
+                # public: protoc does not warn "Import ... is unused" for these
+                handle.write('import public "%s";\n' % name)
         # The exact Any storage gen uses (any_storage.py), first on the path, so test
         # packets fit the generated C structs.
         import any_storage
