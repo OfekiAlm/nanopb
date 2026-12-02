@@ -1184,8 +1184,10 @@ class BackendTests(unittest.TestCase):
                         self.assertEqual(rules, [], run.stdout)
                         continue
                     self.assertEqual(len(rules), 2, run.stdout)
-                    self.assertTrue(rules[0].startswith('[link-a] ') and rules[1].startswith('[link-b] '),
-                                    run.stdout)
+                    # Both filters run as arguments of one printf: C leaves their order open (gcc
+                    # evaluates right to left), so check the set of links, not the order.
+                    self.assertEqual(sorted(r.split(' ', 1)[0] for r in rules), ['[link-a]', '[link-b]'],
+                                     run.stdout)
                     self.assertIn('level' if unit == 'plain' else 'body', rules[0])
             # No hook defined: ctx is unused everywhere, and that is not a warning.
             self.compile_each(cc, ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', unit_dir],

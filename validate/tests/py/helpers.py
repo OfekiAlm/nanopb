@@ -112,3 +112,41 @@ def unit_build(unit_dir):
             if os.path.isdir(sub_dir):
                 sources += [os.path.join(sub_dir, f) for f in sorted(os.listdir(sub_dir)) if f.endswith('.c')]
     return flags, sources
+
+
+_UBSAN_FLAGS = {}
+
+
+def ubsan_trap_flags(cc, extra=()):
+    """Flags for UBSan in trap mode (no runtime library) that `cc` builds and links with,
+    or None. clang (and zig cc) spell it -fsanitize-trap=undefined; gcc before 14 only
+    knows -fsanitize-undefined-trap-on-error. `extra` (e.g. -fno-sanitize=function,
+    clang only) is kept where the compiler takes it."""
+
+    import subprocess
+    import tempfile
+    key = (tuple(cc), tuple(extra))
+    if key in _UBSAN_FLAGS:
+        return _UBSAN_FLAGS[key]
+    found = None
+    tmp = tempfile.mkdtemp(prefix='nanopb_ubsan_probe_')
+    try:
+        src = os.path.join(tmp, 'probe.c')
+        with open(src, 'w') as handle:
+            handle.write('int main(int argc, char **argv) { (void)argv; return argc << 1 == 99; }\n')
+        exe = os.path.join(tmp, 'probe.exe')
+        for spelling in (['-fsanitize-trap=undefined'], ['-fsanitize-undefined-trap-on-error']):
+            for more in ([list(extra)] if extra else []) + [[]]:
+                flags = ['-fsanitize=undefined'] + spelling + more
+                proc = subprocess.run(list(cc) + flags + ['-o', exe, src], stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, universal_newlines=True)
+                if proc.returncode == 0:
+                    found = flags
+                    break
+            if found:
+                break
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+    _UBSAN_FLAGS[key] = found
+    return found

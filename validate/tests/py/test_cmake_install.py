@@ -91,6 +91,17 @@ def slash(path):
     return path.replace('\\', '/')
 
 
+
+def libdir(prefix):
+    """The installed library folder: lib, or lib64 where CMake's GNUInstallDirs puts it
+    (64-bit RHEL / Rocky / Fedora)."""
+
+    for name in ('lib64', 'lib'):
+        path = os.path.join(prefix, name)
+        if os.path.isdir(path) and any('protobuf-nanopb' in n for n in os.listdir(path)):
+            return path
+    return os.path.join(prefix, 'lib')
+
 @unittest.skipUnless(CMAKE, 'cmake is not on PATH')
 class CMakeInstallTests(unittest.TestCase):
     def setUp(self):
@@ -150,9 +161,9 @@ class CMakeInstallTests(unittest.TestCase):
     def check_in_nanopb_library(self, prefix):
         """One library, nanopb's, holding the runtime and pb_validate; a project linking only
         nanopb's library runs the validators."""
-        libs = [n for n in os.listdir(os.path.join(prefix, 'lib')) if 'protobuf-nanopb' in n]
+        libs = [n for n in os.listdir(libdir(prefix)) if 'protobuf-nanopb' in n]
         self.assertEqual(len(libs), 1, libs)                     # one library, not a second one
-        with open(os.path.join(prefix, 'lib', libs[0]), 'rb') as handle:
+        with open(os.path.join(libdir(prefix), libs[0]), 'rb') as handle:
             archive = handle.read()
         for symbol in (b'pb_encode', b'pb_decode', b'pb_violations_init', b'pb_validate_int32'):
             self.assertIn(symbol, archive, symbol)
@@ -169,8 +180,8 @@ class CMakeInstallTests(unittest.TestCase):
         PB_FIELD_32BIT and the project gets it from find_package(nanopb), with no
         target_compile_definitions of its own (else it would not link: the _f32 link names)."""
         prefix = self.build_and_install(VALIDATE_DIR, '-DNANOPB_VALIDATE_FIELD_32BIT=ON')
-        libs = [n for n in os.listdir(os.path.join(prefix, 'lib')) if 'protobuf-nanopb' in n]
-        with open(os.path.join(prefix, 'lib', libs[0]), 'rb') as handle:
+        libs = [n for n in os.listdir(libdir(prefix)) if 'protobuf-nanopb' in n]
+        with open(os.path.join(libdir(prefix), libs[0]), 'rb') as handle:
             archive = handle.read()
         self.assertIn(b'_f32', archive)
         self.assertNotIn(b'_rel_f16', archive)
@@ -210,8 +221,8 @@ class CMakeInstallTests(unittest.TestCase):
     def test_plain_nanopb_build_has_no_validation(self):
         """The control: without the hook nanopb's library has no pb_validate (the reason for it)."""
         prefix = self.build_and_install(REPO_ROOT)
-        libs = [n for n in os.listdir(os.path.join(prefix, 'lib')) if 'protobuf-nanopb' in n]
-        with open(os.path.join(prefix, 'lib', libs[0]), 'rb') as handle:
+        libs = [n for n in os.listdir(libdir(prefix)) if 'protobuf-nanopb' in n]
+        with open(os.path.join(libdir(prefix), libs[0]), 'rb') as handle:
             self.assertNotIn(b'pb_violations_init', handle.read())
         self.assertFalse(os.path.exists(os.path.join(prefix, 'include', 'nanopb', 'pb_validate.h')))
 
@@ -219,11 +230,11 @@ class CMakeInstallTests(unittest.TestCase):
         """cmake -S validate -DNANOPB_VALIDATE_IN_NANOPB_LIBRARY=OFF: libprotobuf-nanopb-validate
         next to nanopb's library."""
         prefix = self.build_and_install(VALIDATE_DIR, '-DNANOPB_VALIDATE_IN_NANOPB_LIBRARY=OFF')
-        libs = os.listdir(os.path.join(prefix, 'lib'))
+        libs = os.listdir(libdir(prefix))
         self.assertTrue([n for n in libs if 'protobuf-nanopb-validate' in n], libs)
         self.assertTrue([n for n in libs if 'protobuf-nanopb' in n and 'validate' not in n], libs)
         self.check_headers(prefix)
-        self.assertTrue(os.path.isfile(os.path.join(prefix, 'lib', 'cmake', 'nanopb-validate',
+        self.assertTrue(os.path.isfile(os.path.join(libdir(prefix), 'cmake', 'nanopb-validate',
                                                     'nanopb-validate-config.cmake')))
         self.consume(prefix, 'nanopb-validate', 'nanopb::protobuf-nanopb-validate')
 

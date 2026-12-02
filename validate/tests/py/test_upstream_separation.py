@@ -37,12 +37,12 @@ class UpstreamSeparationTests(unittest.TestCase):
             raise unittest.SkipTest('nanopb base commit %s is not in this repository' % cls.base[:12])
 
     def changed(self):
-        """(status, path) of every file that differs from the base, working tree included."""
+        """(status, path) of every tracked file that differs from the base (commits and
+        uncommitted edits). Untracked files are not part of the fork: a user's own file in
+        the checkout (e.g. a test script copied to its root) is not a change to nanopb."""
 
         out = git('diff', '--name-status', '--no-renames', self.base).stdout
-        untracked = git('ls-files', '--others', '--exclude-standard').stdout
         rows = [line.split('\t', 1) for line in out.splitlines() if line]
-        rows += [['A', path] for path in untracked.splitlines() if path]
         return [(status, path) for status, path in rows]
 
     def test_nothing_of_nanopb_is_modified(self):

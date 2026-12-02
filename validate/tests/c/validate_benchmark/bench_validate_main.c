@@ -130,6 +130,13 @@ static NOINLINE void paint_stack(void)
         area[i] = PAINT;
 }
 
+/* Reads what paint_stack and the measured call left on the stack: uninitialised on
+ * purpose, which gcc 11+ reports (-Wmaybe-uninitialized, an error under -Werror). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 static NOINLINE size_t scan_stack(void)
 {
     volatile unsigned char area[PROBE_BYTES];
@@ -138,6 +145,9 @@ static NOINLINE size_t scan_stack(void)
         untouched++;
     return PROBE_BYTES - untouched;
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 static NOINLINE size_t stack_of(int (*fn)(const packet_t *), const packet_t *p)
 {

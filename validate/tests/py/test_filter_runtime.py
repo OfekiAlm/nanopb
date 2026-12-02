@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import STRESS_PROTOS, any_of, f_bytes, f_sint, f_varint, run_backend, unit_build
+from helpers import STRESS_PROTOS, any_of, f_bytes, f_sint, f_varint, run_backend, ubsan_trap_flags, unit_build
 from test_backend import find_cc
 
 ALLOW, DROP = 0, -1
@@ -180,7 +180,10 @@ class FilterRuntimeTests(unittest.TestCase):
     def test_optimized_with_undefined_behavior_checks(self):
         """-O2 lets the compiler exploit undefined behavior; UBSan (trap mode, no runtime
         needed) stops the program at the first one. Every case must still be right."""
-        ubsan = ['-fsanitize=undefined', '-fsanitize-trap=undefined']
+        cc = find_cc()
+        ubsan = ubsan_trap_flags(cc) if cc else None
+        if not ubsan:
+            self.skipTest('the C compiler has no UBSan trap mode (-fsanitize-trap / -trap-on-error)')
         self.run_cases(['-O2'] + ubsan, tag='_o2_ubsan')
         self.run_cases(['-O2', '-DPB_VALIDATE_FILTER_STATIC_BUFFERS'] + ubsan, tag='_o2_ubsan_static')
 

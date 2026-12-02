@@ -10,6 +10,19 @@ static bool is_valid_hostname(const char *s, size_t len);
 static bool is_valid_ipv4(const char *s, size_t len);
 static bool is_valid_ipv6(const char *s, size_t len);
 
+/* src (may be NULL) into dst[size], cut to size - 1 characters, always NUL-terminated.
+ * (Not strncpy: gcc 8+ -Wstringop-truncation rejects it under -Werror.) */
+static void copy_string(char *dst, size_t size, const char *src)
+{
+    size_t n = 0;
+    while (src && n + 1 < size && src[n] != '\0')
+    {
+        dst[n] = src[n];
+        n++;
+    }
+    dst[n] = '\0';
+}
+
 /* Initialize a violations structure */
 void pb_violations_init(pb_violations_t *violations)
 {
@@ -43,28 +56,12 @@ bool pb_violations_add(pb_violations_t *violations,
 
     v = &violations->violations[violations->count];
 
-    if (field_path)
-    {
-        strncpy(v->field_path, field_path, sizeof(v->field_path) - 1);
-        v->field_path[sizeof(v->field_path) - 1] = '\0';
-    }
-    else
-    {
-        v->field_path[0] = '\0';
-    }
+    copy_string(v->field_path, sizeof(v->field_path), field_path);
 
     v->constraint_id = constraint_id;
 
 #ifdef PB_VALIDATE_DEBUG
-    if (message)
-    {
-        strncpy(v->message, message, sizeof(v->message) - 1);
-        v->message[sizeof(v->message) - 1] = '\0';
-    }
-    else
-    {
-        v->message[0] = '\0';
-    }
+    copy_string(v->message, sizeof(v->message), message);
 #else
     v->message = message;
 #endif
