@@ -122,6 +122,15 @@ static int filter(const packet_t *p)
 #define PROBE_BYTES 32768
 #define PAINT 0xA5
 
+/* paint_stack writes stack it never reads, and scan_stack reads what paint_stack and the
+ * measured call left there (uninitialised on purpose). gcc 11+ reports both
+ * (-Wunused-but-set-variable, -Wmaybe-uninitialized: errors under -Werror). */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wuninitialized"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 static NOINLINE void paint_stack(void)
 {
     volatile unsigned char area[PROBE_BYTES];
@@ -130,13 +139,6 @@ static NOINLINE void paint_stack(void)
         area[i] = PAINT;
 }
 
-/* Reads what paint_stack and the measured call left on the stack: uninitialised on
- * purpose, which gcc 11+ reports (-Wmaybe-uninitialized, an error under -Werror). */
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wuninitialized"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
 static NOINLINE size_t scan_stack(void)
 {
     volatile unsigned char area[PROBE_BYTES];

@@ -24,6 +24,8 @@ from test_backend import find_cc
 
 BENCH = os.path.join(C_TESTS_DIR, 'validate_benchmark', 'bench.py')
 ITERATIONS = os.environ.get('NANOPB_PERF_ITERATIONS', '20000')
+#: Benchmark runs at most for a time budget: a run over budget is measured again.
+MEASUREMENTS = int(os.environ.get('NANOPB_PERF_MEASUREMENTS', '3'))
 
 #: filter_udp(valid) / decode(valid), per build configuration.
 FILTER_OVER_DECODE = {
@@ -67,25 +69,43 @@ class PerformanceBudgetTests(unittest.TestCase):
     def setUpClass(cls):
         if not find_cc():
             raise unittest.SkipTest('no C compiler')
+        cls.output, cls.tables = cls.run_bench()
+        cls.runs = [cls.tables]
+
+    @staticmethod
+    def run_bench():
         run = subprocess.run([sys.executable, BENCH, '--iterations', ITERATIONS], stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, universal_newlines=True, timeout=1800)
         if run.returncode != 0:
             raise AssertionError('benchmark failed:\n' + run.stdout[-3000:])
-        cls.output = run.stdout
-        cls.tables = parse_tables(run.stdout)
+        return run.stdout, parse_tables(run.stdout)
+
+    def best_ratio(self, ratio_of, budget):
+        """The lowest ratio of up to MEASUREMENTS benchmark runs: one run over budget on a
+        busy or virtual machine (timer noise, another process) is measured again; a real
+        slowdown stays over budget in every run."""
+
+        ratios = [ratio_of(tables) for tables in self.runs]
+        while min(ratios) > budget and len(self.runs) < MEASUREMENTS:
+            self.runs.append(self.run_bench()[1])
+            ratios.append(ratio_of(self.runs[-1]))
+        return min(ratios), ratios
 
     def test_filter_time_relative_to_decode(self):
         for config, budget in FILTER_OVER_DECODE.items():
-            row = self.tables['time'][config]
-            ratio = row['filter_udp valid'] / row['decode valid']
-            self.assertLessEqual(ratio, budget, '%s: filter_udp is %.2f x decode (budget %.2f)\n%s'
-                                 % (config, ratio, budget, self.output))
+            ratio, all_runs = self.best_ratio(
+                lambda t: t['time'][config]['filter_udp valid'] / t['time'][config]['decode valid'], budget)
+            self.assertLessEqual(ratio, budget, '%s: filter_udp is %.2f x decode (budget %.2f; runs: %s)\n%s'
+                                 % (config, ratio, budget, ', '.join('%.2f' % r for r in all_runs),
+                                    self.output))
 
     def test_drops_are_not_slower_than_accepts(self):
-        row = self.tables['time']['default']
         for packet in ('bad_first', 'bad_last'):
-            ratio = row['filter_udp ' + packet] / row['filter_udp valid']
-            self.assertLessEqual(ratio, DROP_OVER_VALID, 'filter_udp %s is %.2f x valid' % (packet, ratio))
+            ratio, all_runs = self.best_ratio(
+                lambda t: t['time']['default']['filter_udp ' + packet] / t['time']['default']['filter_udp valid'],
+                DROP_OVER_VALID)
+            self.assertLessEqual(ratio, DROP_OVER_VALID, 'filter_udp %s is %.2f x valid (budget %.2f; runs: %s)'
+                                 % (packet, ratio, DROP_OVER_VALID, ', '.join('%.2f' % r for r in all_runs)))
 
     def test_filter_stack(self):
         for config, budget in FILTER_STACK.items():

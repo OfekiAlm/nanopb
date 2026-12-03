@@ -31,6 +31,8 @@ from test_backend import find_cc
 FUZZ_ROUNDS = int(os.environ.get('NANOPB_FUZZ_ROUNDS', '20000'))
 
 HARNESS = r'''
+/* -std=c99 hides MAP_ANONYMOUS and friends in glibc's <sys/mman.h> unless asked for. */
+#define _DEFAULT_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
