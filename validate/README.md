@@ -233,6 +233,10 @@ The CMake files are built and run by `test_cmake_install.py` and `test_build_add
 All four groups, nanopb's own tests included, step by step:
 [docs/testing.md](docs/testing.md).
 
+**On GitHub** (CI), `.github/workflows/validate_tests.yml` runs `test --c` and `test --py` on
+Linux (Python 3.11 and the newest) for every push and pull request that changes `validate/`,
+the runtime or the generator, with `cmake`, `lupa` and `tshark` installed so nothing is skipped.
+
 ## 8. Protos from buf (protovalidate)
 
 Protos with `buf.validate` rules? One command adds our rules and nanopb sizes next to

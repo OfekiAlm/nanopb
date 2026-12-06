@@ -2,8 +2,9 @@
 
 validate/UPSTREAM names the nanopb commit this tree is based on. Compared with
 it, every file outside validate/ must be unchanged, except files nanopb does
-not have (CLAUDE.md, agent_docs/, .claude/) and one block appended to the end
-of .gitignore. After merging a new nanopb version, put its commit in
+not have (CLAUDE.md, agent_docs/, .claude/, our CI workflow
+.github/workflows/validate_tests.yml) and one block appended to the end of
+.gitignore. After merging a new nanopb version, put its commit in
 validate/UPSTREAM.
 
 Skipped outside a git checkout, or when the base commit is not available.
@@ -17,6 +18,9 @@ from helpers import REPO_ROOT, VALIDATE_DIR
 
 #: Paths nanopb does not have; adding them never conflicts with a merge.
 FORK_ONLY = ('validate', 'CLAUDE.md', 'agent_docs', '.claude')
+#: Single files nanopb does not have, in folders that are nanopb's (GitHub reads
+#: workflows only from .github/workflows/). They may be added, never other files there.
+FORK_ONLY_FILES = ('.github/workflows/validate_tests.yml',)
 #: Files we may append to (and only append to).
 APPEND_ONLY = ('.gitignore',)
 
@@ -49,7 +53,7 @@ class UpstreamSeparationTests(unittest.TestCase):
         touched = []
         for status, path in self.changed():
             top = path.split('/', 1)[0]
-            if top in FORK_ONLY or path in APPEND_ONLY:
+            if top in FORK_ONLY or path in FORK_ONLY_FILES or path in APPEND_ONLY:
                 continue
             touched.append('%s %s' % (status, path))
         self.assertEqual(touched, [], 'these nanopb files differ from %s; move the change into validate/:\n  %s'
@@ -57,7 +61,7 @@ class UpstreamSeparationTests(unittest.TestCase):
 
     def test_fork_only_paths_are_new_to_nanopb(self):
         for status, path in self.changed():
-            if path.split('/', 1)[0] in FORK_ONLY:
+            if path.split('/', 1)[0] in FORK_ONLY or path in FORK_ONLY_FILES:
                 self.assertNotEqual(status, 'M', '%s exists in nanopb %s: it is not ours to change'
                                     % (path, self.base[:12]))
 

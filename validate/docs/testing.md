@@ -161,6 +161,16 @@ fork. Measured on 2026-11-16: every case builds and passes except these 15 targe
 
 A full pass of step 1 needs Linux or macOS with gcc or clang (CI: `.github/workflows/`).
 
+## On GitHub (CI)
+
+`.github/workflows/validate_tests.yml` runs groups 2 and 3 on Linux (Ubuntu, Python 3.11
+and the newest 3.x) for every push and pull request that changes `validate/`, `pb*.c/h` or
+`generator/`; the Actions tab also has a **Run workflow** button. It installs `cmake`, `lupa`
+and `tshark`, so the CMake, dissector and real-Wireshark tests run too, and checks out the
+full history, so the separation test can find the commit in `validate/UPSTREAM`. nanopb's own
+tests (group 1) run in nanopb's workflows. A pull request from a fork runs only after the
+repository owner clicks **Approve and run workflows** on it.
+
 ## 7. If something fails
 
 * `unknown warning option` / `is a C99 extension` with zig: the shims are not first on

@@ -16,8 +16,8 @@ offline machine.
 Everything this fork adds lives in `validate/`. nanopb's own files are never
 edited, so a merge of a newer nanopb touches only files we never changed:
 
-- **Outside `validate/`** there are only additions (`CLAUDE.md`, `agent_docs/`) and
-  one block at the end of `.gitignore`.
+- **Outside `validate/`** there are only additions (`CLAUDE.md`, `agent_docs/`, our CI
+  workflow `.github/workflows/validate_tests.yml`) and one block at the end of `.gitignore`.
 - **`validate/UPSTREAM`** holds the nanopb commit this tree is based on.
 - **`validate/tests/py/test_upstream_separation.py`** fails if any nanopb file
   differs from that commit.
