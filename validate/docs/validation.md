@@ -2,6 +2,19 @@
 
 Nanopb validation provides declarative constraints for Protocol Buffer messages that are enforced through generated C validation code. This feature enables embedded systems to validate messages efficiently without heap allocation or runtime reflection.
 
+**Contents**
+
+- [Overview](#overview)
+- [Enabling Validation](#enabling-validation)
+- [Field-Level Constraints](#field-level-constraints)
+- [Message-Level Constraints](#message-level-constraints)
+- [Using Generated Validation Code](#using-generated-validation-code)
+- [Configuration Options](#configuration-options)
+- [Limitations](#limitations)
+- [Integration with Build Systems](#integration-with-build-systems)
+- [Performance Considerations](#performance-considerations)
+- [Error Messages](#error-messages)
+
 ## Overview
 
 The validation feature allows you to:
@@ -352,7 +365,7 @@ if (!pb_validate_decode(&stream, MyMessage, &msg)) {
 A validator can be called with `NULL` instead of a `pb_violations_t`: it then
 only answers pass/fail, skips all path bookkeeping and is noticeably faster.
 The generated packet filters do this unless `PB_VALIDATE_DEBUG` is defined.
-See [Validation performance](validation_performance.md) for measurements.
+See [Validation performance](performance.md) for measurements.
 
 ### Debug Mode
 
@@ -664,7 +677,7 @@ declared `_validate.h`/`_validate.c` outputs.
   compile-time tradeoff (more RAM per violation, no early exit), meant for
   development/debugging builds rather than production
 - Pass `NULL` as the violations buffer where only pass/fail matters; the
-  generated packet filters do. [Validation performance](validation_performance.md)
+  generated packet filters do. [Validation performance](performance.md)
   walks through the hot path, the measured cost of each part and the
   compile-time switches that matter (`PB_BUFFER_ONLY`, `PB_NO_ERRMSG`,
   `PB_VALIDATE_FILTER_STATIC_BUFFERS`, ...)

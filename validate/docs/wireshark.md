@@ -4,6 +4,17 @@ This guide covers installing the nanopb tools for Wireshark and using them from
 start to finish. For every option and file format, see the reference,
 [the Wireshark reference](wireshark-reference.md).
 
+**Contents**
+
+- [What the tools do](#what-the-tools-do)
+- [Installation](#installation)
+- [First run, step by step](#first-run-step-by-step)
+- [Using the generated C code](#using-the-generated-c-code)
+- [Everyday tasks](#everyday-tasks)
+- [Updating nanopb](#updating-nanopb)
+- [Troubleshooting](#troubleshooting)
+- [Testing the tools](#testing-the-tools)
+
 ## What the tools do
 
 The tools are two Lua plugins for Wireshark, plus a Python backend that uses
@@ -117,7 +128,7 @@ Tools > nanopb item asks for the directory. Inside Wireshark, **Tools > nanopb
 > Set protos directory (once)** does the same; run it again to change the
 directory. Edit > Preferences > Protocols > NANOPB shows the current one.
 
-The copy records the Python that ran `install-studio`. To use a different
+The copy records the Python that ran `wireshark install`. To use a different
 folder, add `--plugins-dir <folder>`. For tool development, `--dev` runs this
 checkout directly instead of a copy.
 
@@ -126,16 +137,16 @@ checkout directly instead of a copy.
 Restart Wireshark, or press **Ctrl+Shift+L** (Analyze > Reload Lua Plugins).
 To check that it worked:
 
-- **Tools > nanopb** shows four items: Set protos directory, Generate C, Generate test packets
-  and About; the filter toolbar has **nanopb Passed**, **nanopb Dropped** and **nanopb Warnings**;
+- **Tools > nanopb** shows five items: Set protos directory, Generate C, Generate test packets,
+  Add nanopb rules to buf protos and About; the filter toolbar has **nanopb Passed**, **nanopb Dropped** and **nanopb Warnings**;
 - **Tools > nanopb > About** shows the plugins folder, the Python and the
   project copy;
 - Help > About Wireshark > Plugins lists both `.lua` files with no error.
 
 ### Updating and uninstalling
 
-- **To update the tools:** pull this repository and run `install-studio`
-  again. Your settings in `studio_config.luadata` are kept.
+- **To update the tools:** pull this repository and run
+  `python validate/nanopb_validate wireshark install` again. Your settings in `studio_config.luadata` are kept.
 - **To uninstall:** close Wireshark and delete `nanopb_studio.lua`,
   `nanopb_any_dissector.lua` and the `nanopb/` folder from the plugins folder.
 
@@ -254,7 +265,7 @@ buffer settings for this protocol.
 keeps working and nanopb-validate enforces the same limits. The project keeps one
 `validate_rules.proto` and one `nanopb.proto`: an existing one (any name) is reused, a missing
 one goes next to it, and every import is pointed at that copy (see the
-[README](../README.md), "Preparing a protos directory"). The dialog asks for:
+[buf-to-validate.md](buf-to-validate.md)). The dialog asks for:
 
 | Field | Meaning |
 |------|----------|
@@ -302,7 +313,7 @@ bool ok = pb_validate_fleet_envelope_Envelope(&msg, NULL);  /* NULL: pass/fail o
 
 Build switches such as `PB_VALIDATE_MAX_PATH_DEPTH` or
 `PB_VALIDATE_FILTER_MAX_ANY_DEPTH` must be the same for every file of the
-build. For what each one costs, see [Validation performance](validation_performance.md);
+build. For what each one costs, see [Validation performance](performance.md);
 for the rules, see [Validation](validation.md).
 
 Generate C makes one filter per protocol, named after its folder: `<protocol>_udp` / `_tcp`,
@@ -327,7 +338,7 @@ above 65535, needs `PB_FIELD_32BIT`. Without it the build fails with
 `FIELDINFO_DOES_NOT_FIT_width4_field<N>` or `#error Enable PB_FIELD_32BIT`.
 Generate C says so in its summary. Define it for every file, nanopb's
 `pb_*.c` included (`-DPB_FIELD_32BIT`, or uncomment it in `pb.h`); with
-`gen-c --with-runtime` it is already enabled in the copied `pb.h`. Defining it
+`gen --with-runtime` it is already enabled in the copied `pb.h`. Defining it
 only for the generated files breaks decoding at run time. The other fix is
 smaller `max_size` / `max_count` in the `.options` file.
 
@@ -356,9 +367,10 @@ extension:
   that the backend builds from your protos.
 - The installed plugin uses its own copy of nanopb (`nanopb/project/`), so
   updating this checkout changes nothing in Wireshark until you run
-  `install-studio` again.
+  `wireshark install` again.
 
-After updating nanopb, run `install-studio` again and then the tests below.
+After updating nanopb, run `wireshark install` again and then the tests below.
+The full upgrade, step by step: [upgrading-nanopb.md](upgrading-nanopb.md).
 The places most likely to need attention after a big upstream change are:
 
 - the validation extension (`validate/nanopb_validate/filters.py`), which
@@ -374,7 +386,7 @@ right away.
 | Symptom | Cause and fix |
 |---------|---------------|
 | No Tools > nanopb menu | The files aren't in the *Personal Lua Plugins* folder, or Lua failed to load them; look at Help > About Wireshark > Plugins. |
-| "Backend did not run" | The Python in `nanopb/studio_config.luadata` is wrong, or is the Windows Store stub. Run `install-studio` again with the right Python. |
+| "Backend did not run" | The Python in `nanopb/studio_config.luadata` is wrong, or is the Windows Store stub. Run `wireshark install` again with the right Python. |
 | `google/protobuf/timestamp.proto does not exist` | This comes from Wireshark's own Edit > Preferences > Protocols > ProtoBuf > Protobuf search paths, which the nanopb tools don't use. Remove your entry there and use Tools > nanopb > Set protos directory. If you keep the entry, the file must be at `<search path>/google/protobuf/timestamp.proto`. |
 | `Root message not in schema: some.Message` | Edit > Preferences > Protocols > NANOPB > Port map or Default message still names a message of protos you no longer load. Clear it there. The packet still decodes with your Protocol preference or as an Any. |
 | Two protocols define the same `package.Message` differently | Each protocol keeps its own definition when you choose it with Decode As or the Protocol preference. Plain NANOPB (auto-detected packets and the port map) uses the first one. Generate C keeps them in separate files, but linking two of them into one program clashes. |

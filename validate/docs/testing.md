@@ -15,6 +15,17 @@ Our files do not change nanopb's: test 3 includes `test_upstream_separation.py`,
 fails if any nanopb file differs from the commit named in `validate/UPSTREAM`. So step 1
 measures upstream nanopb, and a failure there is not caused by this fork.
 
+**Contents**
+
+- [0. Set up once](#0-set-up-once)
+- [1. nanopb's own tests](#1-nanopbs-own-tests)
+- [2. Our C tests](#2-our-c-tests)
+- [3. Our Python tests](#3-our-python-tests)
+- [4. Real Wireshark (optional)](#4-real-wireshark-optional)
+- [5. All of it, in one go](#5-all-of-it-in-one-go)
+- [6. Windows without gcc or MSVC](#6-windows-without-gcc-or-msvc)
+- [7. If something fails](#7-if-something-fails)
+
 ## 0. Set up once
 
 ```

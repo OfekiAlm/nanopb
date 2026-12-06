@@ -1,8 +1,8 @@
 # nanopb tools for Wireshark
 
 New to the tools? Start with the step-by-step user guide,
-[docs/wireshark_tools.md](../../docs/wireshark_tools.md): installation, a first
-run, everyday tasks, using the generated C, and updating nanopb. This README is
+[wireshark.md](wireshark.md): installation, a first
+run, everyday tasks, using the generated C, and updating nanopb. This page is
 the reference.
 
 Two Lua plugins for Wireshark, for Windows and Linux:
@@ -16,6 +16,19 @@ The Lua side only collects input and shows results. The work happens in
 `validate/nanopb_validate` (`python -m nanopb_validate`), which uses this repository's generator,
 validation plugin and data generator. Everything the menu does can also be run
 from a terminal (see [Command line](#command-line)).
+
+**Contents**
+
+- [Requirements](#requirements)
+- [Protos directory layout](#protos-directory-layout)
+- [Installing](#installing)
+- [Using it](#using-it)
+- [Validation in Wireshark](#validation-in-wireshark)
+- [Live test in Wireshark](#live-test-in-wireshark)
+- [Stress example: many protos, one output](#stress-example-many-protos-one-output)
+- [Command line](#command-line)
+- [Troubleshooting](#troubleshooting)
+- [Tests](#tests)
 
 ## Requirements
 
@@ -49,7 +62,7 @@ my_protos/
 - Imported files from outside the unit, such as `google/protobuf/any.proto`, are generated and merged into the unit too. Each unit is self-contained.
 - If no `google/protobuf/any.options` is found on the include path, `Any` gets static storage of `type_url` 128 / `value` 256 bytes (`validate/nanopb_validate/wireshark_include/google/protobuf/any.options`). Your own file takes precedence.
 
-`tests/fixtures/protos` is a working example; `tests/fixtures/rules` uses every validation rule.
+`validate/tests/py/fixtures/protos` is a working example; `validate/tests/py/fixtures/rules` uses every validation rule.
 
 ## Installing
 
@@ -66,12 +79,13 @@ Folders > Personal Lua Plugins**; `%APPDATA%\Wireshark\plugins` on Windows,
 - `nanopb/studio_config.luadata`: the Python to use and your last directories and port map.
 
 Then restart Wireshark or press Ctrl+Shift+L (**Analyze > Reload Lua Plugins**).
-Run `install-studio` again after updating this repository. With `--dev` the
+Run `wireshark install` again after updating this repository. All its options: [README, section 2](../README.md#2-install-the-wireshark-tools). With `--dev` the
 plugin runs this checkout directly instead of a copy.
 
 ## Using it
 
-**Tools > nanopb** has four items. Each asks only for
+**Tools > nanopb** has five items. Set protos directory and Add nanopb rules to buf protos
+are described below; the generate actions each ask only for
 
 - **Input**: the protos directory with your unit subdirectories, and
 - **Output directory** (empty = `<input>/../nanopb_out`),
@@ -172,9 +186,9 @@ time (the library wrote a 128-byte path into the generated code's 10-byte one); 
 values are now part of the runtime's link names, so it fails to link instead:
 `undefined reference to pb_validate_context_push_field_d1_l10_v16_m256_rel_f16`. For what else costs time and stack
 on the hot path, and the build switches that matter, see
-`docs/validation_performance.md`.
+[performance.md](performance.md).
 
-`gen-c --with-runtime` on the command line also copies those runtime files
+`gen --with-runtime` on the command line also copies those runtime files
 next to the generated ones, so the folder builds on its own.
 
 ### Generating test packets
@@ -354,7 +368,7 @@ packets (`tests/live/cases.py`) have exactly known contents and verdicts:
 2. Get the packets into Wireshark, either way:
    - `live_test.py pcap` writes `nanopb_live_test.pcap`; open it. Packet *N* is case *N*.
    - Or capture on loopback, which on Windows is the Npcap *Adapter for loopback traffic capture* and on Linux is `lo`, while running `live_test.py send` (`--repeat N`, `--interval S`).
-3. Go through [`tests/live/CHECKLIST.md`](tests/live/CHECKLIST.md). For every packet it lists the expected tree lines, verdict, expert info and a display filter, plus steps for the preferences, Decode As and every Tools > nanopb menu item.
+3. Go through [`tests/py/live/CHECKLIST.md`](../tests/py/live/CHECKLIST.md). For every packet it lists the expected tree lines, verdict, expert info and a display filter, plus steps for the preferences, Decode As and every Tools > nanopb menu item.
 
 If `tshark` is installed (Windows: `C:\Program Files\Wireshark\tshark.exe` is found automatically), the same checks run by themselves:
 
@@ -431,8 +445,8 @@ Output is JSON followed by a final `__EXIT__=<status>` line, which the Lua side 
 
 ## Troubleshooting
 
-- **"Backend did not run"**: the `python` path in `<plugins>/nanopb/studio_config.luadata` is wrong, or points to the Windows Store stub. Run `install-studio` again with the right Python.
-- **"nanopb backend not found"**: run `install-studio`.
+- **"Backend did not run"**: the `python` path in `<plugins>/nanopb/studio_config.luadata` is wrong, or points to the Windows Store stub. Run `wireshark install` again with the right Python.
+- **"nanopb backend not found"**: run `python validate/nanopb_validate wireshark install`.
 - **`protoc failed`**: run the same subcommand in a terminal to see the full protoc error. Also check that `grpcio-tools` and `protobuf` are installed for *that* Python.
 - **Menu or dissector missing**: check **Help > About Wireshark > Plugins** for load errors, and make sure the files are in the *Personal Lua Plugins* folder.
 - **A packet shows no Validation subtree**: it was not decoded as a schema message (raw tree, or claimed by another protocol). Add its port to the port map.

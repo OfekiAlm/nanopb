@@ -189,7 +189,7 @@ Validation (`pb_validate.h`):
 | `PB_VALIDATE_FILTER_RULE_CTX(ctx, reason, path, id, message)` | `PB_VALIDATE_FILTER_RULE` | `PB_VALIDATE_DEBUG` only: the per-rule call the filters make, with `ctx`. |
 | `PB_VALIDATE_FILTER_MAX_ANY_DEPTH` | 4 | Protocol filters (`--protocol-filter`): levels of `Any` resolved inside each other. Each level keeps one decoded message on the stack; with `PB_VALIDATE_FILTER_STATIC_BUFFERS` a message gets a static struct (one per level if it holds `Any` fields). Defined in `pb_validate.h`: same value for every file. |
 
-nanopb (`pb.h`, see [reference](reference.md#compilation-options)):
+nanopb (`pb.h`, see [reference](../../docs/reference.md#compilation-options)):
 
 | define | effect on validated decoding |
 |---|---|

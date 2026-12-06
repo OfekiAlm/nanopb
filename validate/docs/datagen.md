@@ -2,6 +2,23 @@
 
 A Python module for generating valid and invalid protobuf test data based on validation constraints defined using `validate.proto`.
 
+**Contents**
+
+- [Features](#features)
+- [Supported Validation Rules](#supported-validation-rules)
+- [nanopb Storage Limits](#nanopb-storage-limits)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Examples](#examples)
+- [Output Formats](#output-formats)
+- [Validation Rules Reference](#validation-rules-reference)
+- [Architecture](#architecture)
+- [Limitations](#limitations)
+- [Testing](#testing)
+- [Integration with Nanopb](#integration-with-nanopb)
+- [Sizes](#sizes)
+- [See Also](#see-also)
+
 ## Features
 
 - 📝 **Parse validation rules** from `.proto` files
@@ -370,26 +387,6 @@ void test_validation() {
 }
 ```
 
-## Contributing
-
-Contributions are welcome! Areas for improvement:
-
-- [x] Support for nested messages, enums, maps, oneofs
-- [x] nanopb storage options (`max_size`, `max_count`, `int_size`, ...)
-- [ ] Custom validation rules
-- [ ] Better error messages
-- [ ] Performance optimizations
-
-## License
-
-This module is part of the nanopb project and follows the same license.
-
-## See Also
-
-- [nanopb documentation](https://jpa.kapsi.fi/nanopb/)
-- [protoc-gen-validate](https://github.com/bufbuild/protoc-gen-validate)
-- [validate.proto spec](https://github.com/bufbuild/protovalidate)
-
 ## Sizes
 
 `generate_valid(message, seed=..., fill=F)` sets every string, bytes, repeated and map field
@@ -398,3 +395,9 @@ message, 1.0 the largest. `python -m nanopb_validate packets ... --sizes
 small,medium,large,fragmented` (or `MIN-MAX`) uses it to find, per message, a valid packet
 in each range (small 100-256, medium 400-800, large 900-1470 bytes, fragmented more than one
 MTU); packets over `--mtu` (default 1500) are written to the capture as IPv4 fragments.
+
+## See Also
+
+- [nanopb documentation](https://jpa.kapsi.fi/nanopb/)
+- [protoc-gen-validate](https://github.com/bufbuild/protoc-gen-validate)
+- [validate.proto spec](https://github.com/bufbuild/protovalidate)
