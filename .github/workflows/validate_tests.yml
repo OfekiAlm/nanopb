@@ -51,6 +51,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark
+          # Ubuntu's AppArmor profile lets tshark read Lua scripts only from places like /tmp
+          # and the plugin folders ("You don't have permission to read the file"); the tests
+          # load the dissector straight from this checkout, so unload the profile.
+          ls /etc/apparmor.d | grep -i shark || true
+          for profile in /etc/apparmor.d/*shark*; do
+            if [ -f "$profile" ]; then sudo apparmor_parser -R "$profile" && echo "unloaded $profile"; fi
+          done
           python -m pip install --upgrade protobuf grpcio-tools scons cmake lupa
           tshark --version | head -1
           cmake --version | head -1

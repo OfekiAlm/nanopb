@@ -18,6 +18,9 @@ edited, so a merge of a newer nanopb touches only files we never changed:
 
 - **Outside `validate/`** there are only additions (`CLAUDE.md`, `agent_docs/`, our CI
   workflow `.github/workflows/validate_tests.yml`) and one block at the end of `.gitignore`.
+- **One exception, pinned:** `.github/workflows/binary_packages.yml` runs its macOS job on
+  `macos-15`, because GitHub retired nanopb's `macos-14` runners. The separation test
+  allows exactly that one-line change (`UPSTREAM_PATCHES` in the test).
 - **`validate/UPSTREAM`** holds the nanopb commit this tree is based on.
 - **`validate/tests/py/test_upstream_separation.py`** fails if any nanopb file
   differs from that commit.
@@ -111,6 +114,7 @@ Then continue with [step 1](#steps): `upstream/master` and the tags are now ther
 |---|---|---|
 | merge conflict outside `.gitignore` | a nanopb file was changed in this fork | `git diff $(cat validate/UPSTREAM) HEAD -- <file>` shows the change; move it into `validate/` and take nanopb's file |
 | `test_upstream_separation` | a nanopb file differs from `validate/UPSTREAM`, or `UPSTREAM` was not updated | update `UPSTREAM` (step 3); the test names each file that differs |
+| merge conflict in `.github/workflows/binary_packages.yml`, or `test_upstream_patches_are_exactly_the_listed_edits` fails | nanopb changed that file (probably fixed the macOS runner itself) | take nanopb's file (`git checkout upstream/master -- .github/workflows/binary_packages.yml`); if it no longer says `macos-14`, delete its entry from `UPSTREAM_PATCHES` |
 | `test_nanopb_api` | nanopb renamed or moved something this tool uses | fix `validate/nanopb_validate/nanopb_api.py` only |
 | `check` or `gen` errors | the same, seen on real protos | as above; the error names the function or option |
 | generated code: `#error "pb_validate.h is older than this generated code"` | old runtime files in your build | copy `validate/runtime/*` (or `gen --with-runtime`) from the upgraded checkout |

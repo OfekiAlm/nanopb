@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -46,6 +47,30 @@ class LuaTestCase(unittest.TestCase):
                       ' exists = function(p) return isdir(p) end,'
                       ' open = function(p, ext) local t, i = listdir(p, ext), 0'
                       '   return function() i = i + 1 return t[i] end end } end')(os.path.isdir, listdir)
+        self.provide_popen()
+
+    def provide_popen(self):
+        """Wireshark's Lua has io.popen; lupa's Lua 5.4 wheels for Linux are built
+        without it ("'popen' not supported"). Then the plugins' pipe to the backend
+        (read everything, close) runs through Python instead."""
+
+        works = self.lua.eval('function() local ok, pipe = pcall(io.popen, "exit 0", "r")'
+                              ' if ok and pipe then pipe:close() return true end return false end')
+        if works():
+            return
+
+        def run(cmd):
+            # As C's popen: /bin/sh -c CMD, or cmd.exe /c CMD with no quotes added
+            # (the plugins quote the whole line for cmd.exe themselves).
+            if os.name == 'nt':
+                cmd = '%s /c %s' % (os.environ.get('COMSPEC', 'cmd.exe'), cmd)
+            done = subprocess.run(cmd, shell=os.name != 'nt', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            return done.stdout.decode('utf-8', 'replace')
+
+        self.lua.eval('function(run) io.popen = function(cmd, mode)'
+                      ' local out = run(cmd)'
+                      ' return { read = function(self) local o = out; out = ""; return o end,'
+                      '          close = function(self) return true end } end end')(run)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
