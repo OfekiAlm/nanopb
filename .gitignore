@@ -33,22 +33,20 @@ bazel-*
 extra/poetry/build
 build/
 .idea
+.venv
+# --- nanopb-validate fork: root-level clutter only (rules for the tool live
+# --- in validate/.gitignore). Keep this block last so upstream merges are clean.
 .vscode/
-.venv/
-
-# Generated validation files
-*_validate.c
-*_validate.h
-
-# CodeQL build artifacts
-_codeql_build_dir/
-_codeql_detected_source_root
 __pycache__/
-
-# Test executables
-tests/*/test_*
-!tests/*/test_*.c
-!tests/*/test_*.proto
-!tests/data_generator_any/test_data_generator_any.py
-!tests/validation/unimplemented_rules_check.py
-!tests/data_generator_stress/test_generator_semantics.py
+*.exe
+*.obj
+*.pdb
+desktop.ini
+Thumbs.db
+nul
+# Claude Code tooling (local only)
+.claude/
+nanopb_*_out/
+# Python virtualenvs, any name starting with venv or .venv (venv, .venv, venv311, ...)
+venv*/
+.venv*/

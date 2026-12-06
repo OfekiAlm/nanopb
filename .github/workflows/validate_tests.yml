@@ -1,0 +1,69 @@
+# nanopb-validate fork: tests of validate/ (validators, packet filters, Wireshark tools).
+# nanopb's own tests run in nanopb's workflows (trigger_on_code_change.yml and others).
+# This file is new to nanopb, so merging a newer nanopb never conflicts with it.
+name: Validate tests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'validate/**'
+      - 'pb.h'
+      - 'pb_*.c'
+      - 'pb_*.h'
+      - 'generator/**'
+      - '.github/workflows/validate_tests.yml'
+  pull_request:
+    paths:
+      - 'validate/**'
+      - 'pb.h'
+      - 'pb_*.c'
+      - 'pb_*.h'
+      - 'generator/**'
+      - '.github/workflows/validate_tests.yml'
+
+concurrency:
+  group: validate-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate tests (Linux, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.x']
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # full history: the separation test needs the commit in validate/UPSTREAM
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tshark
+          # Ubuntu's AppArmor profile lets tshark read Lua scripts only from places like /tmp
+          # and the plugin folders ("You don't have permission to read the file"); the tests
+          # load the dissector straight from this checkout, so unload the profile.
+          ls /etc/apparmor.d | grep -i shark || true
+          for profile in /etc/apparmor.d/*shark*; do
+            if [ -f "$profile" ]; then sudo apparmor_parser -R "$profile" && echo "unloaded $profile"; fi
+          done
+          python -m pip install --upgrade protobuf grpcio-tools scons cmake lupa
+          tshark --version | head -1
+          cmake --version | head -1
+
+      - name: C tests (runtime and generated code, SCons)
+        run: python validate/nanopb_validate test --c
+
+      - name: Python tests (tool, filters, dissector, security, performance, CMake, separation)
+        run: python validate/nanopb_validate test --py
